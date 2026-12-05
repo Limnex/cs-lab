@@ -33,7 +33,8 @@
           ['mp.reserve(n)', '预设桶数量避免中途 Rehash', 'O(n)']
         ],
         builtinCode:
-`#include <iostream>
+`#include <cassert>
+#include <iostream>
 #include <string>
 #include <unordered_map>
 
@@ -49,6 +50,8 @@ int main() {
     }
     scores.erase("Alice");
     std::cout << "当前人数: " << scores.size() << ", 负载因子: " << scores.load_factor() << "\\n";
+    assert(scores.at("Bob") == 88 && scores.at("Carol") == 92);
+    assert(scores.count("Alice") == 0 && scores.size() == 2);
     return 0;
 }`,
         tips: [
@@ -57,7 +60,8 @@ int main() {
           '标准库只给内置基础类型和 std::string 提供了默认 std::hash，用自定义结构体或 std::pair 做 Key 时需要自己写哈希仿函数。'
         ],
         customCode:
-`#include <list>
+`#include <cassert>
+#include <list>
 #include <string>
 #include <utility>
 #include <vector>
@@ -91,7 +95,23 @@ public:
         }
         return false;
     }
-};`
+};
+
+int main() {
+    SimpleHashMap scores(1);  // 所有键落入同一个桶，检验拉链法处理冲突。
+    scores.put("Alice", 95);
+    scores.put("Bob", 88);
+    scores.put("Alice", 98);
+
+    int alice = 0, bob = 0, unused = 0;
+    const bool foundAlice = scores.get("Alice", alice);
+    const bool foundBob = scores.get("Bob", bob);
+    const bool foundMissing = scores.get("Carol", unused);
+    assert(foundAlice && alice == 98);
+    assert(foundBob && bob == 88);
+    assert(!foundMissing);
+    return 0;
+}`
       },
       python: {
         header: '内置类型 dict / set（无需 import）',
@@ -119,7 +139,10 @@ words = ["apple", "banana", "apple", "orange"]
 freq = {}
 for w in words:
     freq[w] = freq.get(w, 0) + 1
-print("词频:", freq)`,
+print("词频:", freq)
+
+assert scores == {"Bob": 88, "Carol": 92}
+assert freq == {"apple": 2, "banana": 1, "orange": 1}`,
         tips: [
           '只有“可哈希（不可变）”对象才能做 dict 的键或 set 的元素：int, str, tuple 可以；list, dict, set 本身可变，不能做 Key（会报 TypeError: unhashable type）。',
           '遍历 dict 时不要直接对同一个 dict 执行添加或删除键操作，否则会触发 RuntimeError: dictionary changed size during iteration。'
@@ -149,7 +172,17 @@ print("词频:", freq)`,
         for k, v in self.buckets[idx]:
             if k == key:
                 return v
-        return None`
+        return None
+
+if __name__ == "__main__":
+    scores = ChainingHashTable(1)  # 让两个键发生冲突，检验桶内查找。
+    scores.put("Alice", 95)
+    scores.put("Bob", 88)
+    scores.put("Alice", 98)
+
+    assert scores.get("Alice") == 98 and scores.get("Bob") == 88
+    assert scores.get("Carol") is None
+    assert scores.size == 2`
       },
       scenarios: [
         { title: '两数之和与海量数据去重/判重', tag: '高频算法', why: '把“在数组里遍历找配对”从 O(n) 降维成哈希表 O(1) 查询。', example: 'LeetCode 两数之和、爬虫 URL 去重布隆/哈希集合。' },
@@ -191,7 +224,9 @@ print("词频:", freq)`,
           ['levelOrder(root)', '借助队列按层从上到下遍历', 'O(n)']
         ],
         builtinCode:
-`#include <iostream>
+`#include <cassert>
+#include <utility>
+#include <iostream>
 #include <queue>
 #include <string>
 #include <vector>
@@ -219,6 +254,8 @@ int main() {
     root.children.push_back(&docs);
 
     printTree(&root);
+    assert(root.children.size() == 2 && root.children[0] == &src && root.children[1] == &docs);
+    assert(src.children.size() == 1 && src.children[0] == &core);
     return 0;
 }`,
         tips: [
@@ -226,7 +263,8 @@ int main() {
           '释放动态 new 出来的多叉树节点时，必须使用“后根遍历”（先递归 delete 所有孩子，最后 delete 自己）。'
         ],
         customCode:
-`#include <iostream>
+`#include <cassert>
+#include <iostream>
 #include <vector>
 
 // 技巧：左孩子右兄弟表示法（LCRS），将任意多叉树统一存为固定两指针的二叉树结构
@@ -252,6 +290,18 @@ void traverseLCRS(LCRSNode* node) {
     std::cout << node->val << " ";
     traverseLCRS(node->firstChild);  // 先走孩子
     traverseLCRS(node->nextSibling); // 再走兄弟
+}
+
+int main() {
+    LCRSNode root(1), first(2), second(3), grandchild(4);
+    addChild(&root, &first);
+    addChild(&root, &second);
+    addChild(&first, &grandchild);
+
+    assert(root.firstChild == &first && first.nextSibling == &second);
+    assert(first.firstChild == &grandchild && second.nextSibling == nullptr);
+    traverseLCRS(&root);  // 先根遍历: 1 2 4 3
+    return 0;
 }`
       },
       python: {
@@ -287,7 +337,9 @@ root = TreeNode("公司")
 tech = TreeNode("技术部")
 tech.children.extend([TreeNode("前端组"), TreeNode("后端组")])
 root.children.extend([tech, TreeNode("产品部")])
-print("层序遍历:", level_order(root))`,
+print("层序遍历:", level_order(root))
+
+assert level_order(root) == [["公司"], ["技术部", "产品部"], ["前端组", "后端组"]]`,
         tips: [
           '千万别把默认参数写成 def __init__(self, children=[])！Python 可变默认参数会让所有树节点共享同一个列表，务必在函数体里写 self.children = []。',
           '计算目录总大小、表达式求值等“先子后父”汇聚结果的问题，首选后根遍历（Post-order）。'
@@ -315,7 +367,19 @@ print("层序遍历:", level_order(root))`,
         while cur:
             res.append(cur.val)
             cur = cur.next_sibling
-        return res`
+        return res
+
+if __name__ == "__main__":
+    root = LCRSNode(1)
+    first = LCRSNode(2)
+    second = LCRSNode(3)
+    root.add_child(first)
+    root.add_child(second)
+    first.add_child(LCRSNode(4))
+
+    assert root.to_children_list() == [2, 3]
+    assert first.to_children_list() == [4]
+    assert second.to_children_list() == []`
       },
       scenarios: [
         { title: '操作系统文件系统与目录树', tag: '系统设计', why: '文件夹套文件夹或文件，天生是深度不限的层级多叉树。', example: 'Windows Explorer 文件夹树、Linux /etc/usr 目录树。' },
@@ -358,7 +422,8 @@ print("层序遍历:", level_order(root))`,
           ['s.upper_bound(x)', '查找第一个 > x 的元素', 'O(log n)']
         ],
         builtinCode:
-`#include <iostream>
+`#include <cassert>
+#include <iostream>
 #include <set>
 
 int main() {
@@ -373,6 +438,8 @@ int main() {
 
     std::cout << "中序有序遍历: ";
     for (int x : bst) std::cout << x << " ";
+    assert(it != bst.end() && *it == 50);
+    assert(bst.count(30) == 0 && bst.count(60) == 1);
     return 0;
 }`,
         tips: [
@@ -380,7 +447,8 @@ int main() {
           '若需允许重复元素，使用 std::multiset / std::multimap；注意 multiset.erase(x) 会删掉所有值为 x 的元素，只删一个要用 erase(s.find(x))。'
         ],
         customCode:
-`struct TreeNode {
+`#include <cassert>
+struct TreeNode {
     int val;
     TreeNode* left = nullptr;
     TreeNode* right = nullptr;
@@ -408,6 +476,23 @@ TreeNode* deleteBST(TreeNode* root, int key) {
         root->right = deleteBST(root->right, succ->val);
     }
     return root;
+}
+
+int main() {
+    TreeNode* root = insertBST(nullptr, 50);
+    root = insertBST(root, 30);
+    root = insertBST(root, 70);
+    root = insertBST(root, 60);
+
+    root = deleteBST(root, 50);  // 用右子树中的最小后继 60 替换根。
+    assert(root->val == 60 && root->left->val == 30 && root->right->val == 70);
+    assert(root->right->left == nullptr);
+
+    root = deleteBST(root, 30);
+    root = deleteBST(root, 70);
+    root = deleteBST(root, 60);
+    assert(root == nullptr);
+    return 0;
 }`
       },
       python: {
@@ -429,7 +514,10 @@ bisect.insort(ordered, 60)  # 保持有序插入 60 -> [20, 40, 50, 60, 70]
 idx = bisect.bisect_left(ordered, 45)
 if idx < len(ordered):
     print("第一个 >= 45 的值:", ordered[idx])
-print("当前有序序列:", ordered)`,
+print("当前有序序列:", ordered)
+
+assert ordered == [20, 40, 50, 60, 70]
+assert idx == 2 and ordered[idx] == 50`,
         tips: [
           'Python 很多人容易混淆：Python 的 set{} 是哈希表（无序 O(1)），不是 C++ 里基于红黑树的 std::set（有序 O(log n)）！',
           '工程上若需要 Python 版高性能有序树集合，常用第三方库 sortedcontainers.SortedList 或手动封装平衡树。'
@@ -467,7 +555,19 @@ def delete_bst(root: BSTNode, key: int) -> BSTNode:
             succ = succ.left
         root.val = succ.val
         root.right = delete_bst(root.right, succ.val)
-    return root`
+    return root
+
+if __name__ == "__main__":
+    root = insert_bst(None, 50)
+    for value in (30, 70, 60):
+        root = insert_bst(root, value)
+
+    root = delete_bst(root, 50)  # 用后继 60 替换根，并从原位置移除 60。
+    assert (root.val, root.left.val, root.right.val) == (60, 30, 70)
+    assert root.right.left is None
+
+    root = delete_bst(root, 30)
+    assert root.left is None`
       },
       scenarios: [
         { title: '动态有序集合与区间范围查询', tag: '核心应用', why: '既允许随时增删元素，又能 O(log n) 查区间 [L, R] 内的所有值。', example: '日程冲突检测（查最近空档）、商品价格区间筛选。' },
@@ -509,7 +609,9 @@ def delete_bst(root: BSTNode, key: int) -> BSTNode:
           ['std::make_heap / push_heap', '<algorithm> 中的原地建堆算法', 'O(n) / O(log n)']
         ],
         builtinCode:
-`#include <functional>
+`#include <cassert>
+#include <initializer_list>
+#include <functional>
 #include <iostream>
 #include <queue>
 #include <vector>
@@ -519,10 +621,13 @@ int main() {
     std::priority_queue<int, std::vector<int>, std::greater<int>> minHeap;
     for (int x : {35, 12, 48, 7, 23}) minHeap.push(x);
 
+    std::vector<int> popped;
     while (!minHeap.empty()) {
+        popped.push_back(minHeap.top());
         std::cout << minHeap.top() << " "; // 依次输出: 7 12 23 35 48
         minHeap.pop();
     }
+    assert((popped == std::vector<int>{7, 12, 23, 35, 48}));
     return 0;
 }`,
         tips: [
@@ -530,7 +635,9 @@ int main() {
           '堆只能保证第 0 号位是最小（或最大），数组其余元素并不是完全有序的！千万别把堆数组直接当升序数组遍历。'
         ],
         customCode:
-`#include <algorithm>
+`#include <cassert>
+#include <utility>
+#include <algorithm>
 #include <stdexcept>
 #include <vector>
 
@@ -568,7 +675,24 @@ public:
         if (!a_.empty()) siftDown(0);
         return res;
     }
-};`
+};
+
+int main() {
+    MinHeap heap;
+    heap.push(35);
+    heap.push(12);
+    heap.push(7);
+    const int first = heap.pop();
+
+    heap.push(4);
+    const int second = heap.pop();
+    const int third = heap.pop();
+    const int fourth = heap.pop();
+
+    assert(first == 7 && second == 4);
+    assert(third == 12 && fourth == 35);
+    return 0;
+}`
       },
       python: {
         header: 'import heapq',
@@ -595,7 +719,11 @@ print("逐个弹出:", ordered)
 max_heap = []
 for v in [10, 50, 20]:
     heapq.heappush(max_heap, -v)
-print("大顶堆最大值:", -heapq.heappop(max_heap))`,
+largest = -heapq.heappop(max_heap)
+print("大顶堆最大值:", largest)
+
+assert ordered == [4, 7, 12, 23, 35, 48]
+assert largest == 50`,
         tips: [
           '正好与 C++ 相反：Python heapq 原生【只支持小顶堆】！需要大顶堆时把数值取反（-x）入堆，弹出时再取反即可。',
           '当需要按优先级对复杂对象排序时，把元组 (priority, id, obj) 推入 heapq；加一个递增序号 id 能避免 priority 相同时比较 obj 报错。'
@@ -636,7 +764,18 @@ print("大顶堆最大值:", -heapq.heappop(max_heap))`,
             if self._a[i] <= self._a[child]:
                 break
             self._a[i], self._a[child] = self._a[child], self._a[i]
-            i = child`
+            i = child
+
+if __name__ == "__main__":
+    heap = MinHeap()
+    for value in (35, 12, 7):
+        heap.push(value)
+    first = heap.pop()
+
+    heap.push(4)
+    remaining = [heap.pop(), heap.pop(), heap.pop()]
+    assert first == 7
+    assert remaining == [4, 12, 35]`
       },
       scenarios: [
         { title: '海量数据 Top-K 问题', tag: '大数据', why: '10 亿个数里找前 100 大，只需维持容量为 100 的小顶堆，空间 O(K) 无需全排序。', example: '热搜榜前 50 名、高频关键词统计、性能慢查询 Top 10。' },
@@ -678,7 +817,8 @@ print("大顶堆最大值:", -heapq.heappop(max_heap))`,
           ['autocomplete(prefix)', '定位到前缀节点后 DFS 收集下方所有完整词', 'O(L + 结果字符数)']
         ],
         builtinCode:
-`#include <array>
+`#include <cassert>
+#include <array>
 #include <iostream>
 #include <string>
 
@@ -723,6 +863,9 @@ int main() {
     Trie t;
     t.insert("apple");
     std::cout << std::boolalpha << t.search("app") << " " << t.startsWith("app") << "\\n";
+    assert(t.search("apple"));
+    assert(!t.search("app") && t.startsWith("app"));
+    assert(!t.startsWith("banana"));
     return 0;
 }`,
         tips: [
@@ -730,7 +873,9 @@ int main() {
           '工程上为了省内存，会把只有单一分支的长路径压缩成一条边（称为压缩前缀树 / Radix Tree / 基数树）。'
         ],
         customCode:
-`#include <unordered_map>
+`#include <cassert>
+#include <algorithm>
+#include <unordered_map>
 #include <string>
 #include <vector>
 
@@ -772,7 +917,20 @@ public:
         dfs(cur, path, out);
         return out;
     }
-};`
+};
+
+int main() {
+    UnicodeTrie trie;
+    trie.insert("app");
+    trie.insert("apple");
+    trie.insert("banana");
+
+    auto suggestions = trie.suggest("app");
+    std::sort(suggestions.begin(), suggestions.end());
+    assert((suggestions == std::vector<std::string>{"app", "apple"}));
+    assert(trie.suggest("car").empty());
+    return 0;
+}`
       },
       python: {
         header: '标准库无内置 Trie（通常用字典嵌套或封装类）',
@@ -814,7 +972,11 @@ class Trie:
 trie = Trie()
 for w in ["cat", "car", "card"]:
     trie.insert(w)
-print("精确查 ca:", trie.search("ca"), "前缀查 ca:", trie.starts_with("ca"))`,
+print("精确查 ca:", trie.search("ca"), "前缀查 ca:", trie.starts_with("ca"))
+
+assert trie.search("car") and trie.search("card")
+assert not trie.search("ca") and trie.starts_with("ca")
+assert not trie.starts_with("dog")`,
         tips: [
           '用字典 node["#"] = True 做词尾标记写法极其短小，但在需要给节点附带词频、权重等更多信息时，建议老老实实定义 TrieNode 类。',
           '若只需做精确查词不做前缀联想，普通哈希表（dict/set）通常比 Trie 更省内存。'
@@ -853,7 +1015,15 @@ class PrefixTree:
         for ch in sorted(node.children.keys()):
             path.append(ch)
             self._dfs(node.children[ch], path, out)
-            path.pop()`
+            path.pop()
+
+if __name__ == "__main__":
+    tree = PrefixTree()
+    for word in ("app", "apple", "banana"):
+        tree.insert(word)
+
+    assert tree.autocomplete("app") == ["app", "apple"]
+    assert tree.autocomplete("car") == []`
       },
       scenarios: [
         { title: '搜索框自动补全与输入法联想', tag: '搜索引擎', why: '输入前缀 "ca"，只需走 2 步就能立刻枚举出下方所有候选词。', example: 'Google / 百度搜索下拉框、IDE 代码智能提示（IntelliSense）。' },
@@ -895,7 +1065,9 @@ class PrefixTree:
           ['DFS(start)', '使用递归/std::stack + visited[] 深度探索', 'O(V + E)']
         ],
         builtinCode:
-`#include <iostream>
+`#include <cassert>
+#include <sstream>
+#include <iostream>
 #include <queue>
 #include <vector>
 
@@ -925,7 +1097,12 @@ int main() {
         adj[v].push_back(u); // 无向图对称连边
     };
     addEdge(0, 1); addEdge(0, 2); addEdge(1, 3); addEdge(2, 4);
+    std::ostringstream order;
+    auto* previous = std::cout.rdbuf(order.rdbuf());
     bfs(0, adj);
+    std::cout.rdbuf(previous);
+    std::cout << order.str();
+    assert(order.str() == "0 1 2 3 4 ");
     return 0;
 }`,
         tips: [
@@ -933,7 +1110,9 @@ int main() {
           '在 BFS 中务必在“元素入队（push）”那一刻立刻设 vis[v] = true，如果拖到出队（pop）再标记，同一个节点会被多个邻居重复塞入队列导致指数级爆炸。'
         ],
         customCode:
-`#include <iostream>
+`#include <cassert>
+#include <sstream>
+#include <iostream>
 #include <vector>
 
 class Graph {
@@ -967,7 +1146,21 @@ public:
         std::vector<bool> vis(n_, false);
         dfsHelper(start, vis);
     }
-};`
+};
+
+int main() {
+    Graph graph(4);
+    graph.addEdge(0, 1);
+    graph.addEdge(0, 2);
+    graph.addEdge(1, 3);
+
+    std::ostringstream order;
+    auto* previous = std::cout.rdbuf(order.rdbuf());
+    graph.dfs(0);
+    std::cout.rdbuf(previous);
+    assert(order.str() == "0 1 3 2 ");
+    return 0;
+}`
       },
       python: {
         header: 'dict / list 邻接表 + collections.deque',
@@ -999,7 +1192,10 @@ for u, v in [("A", "B"), ("A", "C"), ("B", "D"), ("C", "E"), ("D", "E")]:
     adj[u].append(v)
     adj[v].append(u)
 
-print("BFS 遍历顺序:", bfs(adj, "A"))`,
+print("BFS 遍历顺序:", bfs(adj, "A"))
+
+assert bfs(adj, "A") == ["A", "B", "C", "D", "E"]
+assert bfs(adj, "E") == ["E", "C", "D", "A", "B"]`,
         tips: [
           '表示邻接矩阵时小心 Python 浅拷贝陷阱：必须写 [[0] * n for _ in range(n)]，绝对不能写成 [[0] * n] * n（后者会让所有行共享同一列表！）。',
           '现实工程中几乎全用邻接表（稀疏图省海量空间）；仅在点数极少（<500）或需要 Floyd-Warshall 全源最短路时才用邻接矩阵。'
@@ -1031,7 +1227,19 @@ print("BFS 遍历顺序:", bfs(adj, "A"))`,
                 if nxt not in visited:
                     _visit(nxt)
         _visit(start)
-        return order`
+        return order
+
+if __name__ == "__main__":
+    graph = Graph(directed=True)
+    graph.add_edge("A", "B")
+    graph.add_edge("A", "C")
+    graph.add_edge("B", "D")
+    graph.add_edge("D", "A")  # 有环仍只访问每个顶点一次。
+    graph.add_vertex("E")
+
+    assert graph.dfs("A") == ["A", "B", "D", "C"]
+    assert graph.dfs("C") == ["C"]
+    assert graph.dfs("E") == ["E"]`
       },
       scenarios: [
         { title: '高德/谷歌地图导航与城市路网', tag: '地理信息', why: '路口是顶点，道路是带权重（距离/拥堵）的有向边。', example: 'Dijkstra / A* 最短路径规划、物流配送调度。' },
@@ -1072,7 +1280,9 @@ print("BFS 遍历顺序:", bfs(adj, "A"))`,
           ['connected(a, b)', '判断 find(a) == find(b)', '均摊 O(α(n))']
         ],
         builtinCode:
-`#include <iostream>
+`#include <cassert>
+#include <utility>
+#include <iostream>
 #include <numeric>
 #include <vector>
 
@@ -1104,6 +1314,9 @@ int main() {
     UnionFind uf(5);
     uf.unite(0, 1); uf.unite(1, 2); uf.unite(3, 4);
     std::cout << std::boolalpha << (uf.find(0) == uf.find(2)) << ", 连通分量: " << uf.components << "\\n";
+    assert(uf.find(0) == uf.find(2));
+    assert(uf.find(0) != uf.find(3));
+    assert(uf.components == 2);
     return 0;
 }`,
         tips: [
@@ -1112,6 +1325,8 @@ int main() {
         ],
         customCode:
 `// 迭代版 find（避免递归极深风险，且同样完整实现路径压缩）
+#include <cassert>
+#include <utility>
 #include <vector>
 
 class IterativeUF {
@@ -1141,7 +1356,18 @@ public:
         parent_[rb] = ra;
         size_[ra] += size_[rb]; // 按集合大小合并也是常用做法
     }
-};`
+};
+
+int main() {
+    IterativeUF uf(5);
+    uf.unite(0, 1);
+    uf.unite(2, 3);
+    uf.unite(1, 3);
+
+    assert(uf.find(0) == uf.find(3));
+    assert(uf.find(0) != uf.find(4));
+    return 0;
+}`
       },
       python: {
         header: '手写极简类（标准库无原生封装）',
@@ -1177,7 +1403,11 @@ public:
 
 uf = UnionFind(6)
 uf.union(0, 1); uf.union(1, 2); uf.union(4, 5)
-print("0与2连通:", uf.find(0) == uf.find(2), "当前分组数:", uf.count)`,
+print("0与2连通:", uf.find(0) == uf.find(2), "当前分组数:", uf.count)
+
+assert uf.find(0) == uf.find(2)
+assert uf.find(0) != uf.find(4)
+assert uf.count == 3`,
         tips: [
           '如果节点是字符串（如邮箱、用户名）而不是 0..n-1 整数，可以把 parent 列表直接换成字典 self.parent = {}，用 find(x) 动态初始化即可。',
           '执行 path compression（路径压缩）后，树的高度实际已经变矮，rank 数组此时记录的是“上界估高”而非严格真实高度，这完全正常且不影响复杂度证明。'
@@ -1213,7 +1443,18 @@ print("0与2连通:", uf.find(0) == uf.find(2), "当前分组数:", uf.count)`,
             ra, rb = rb, ra
         self.parent[rb] = ra
         self.size[ra] += self.size[rb]
-        return True`
+        return True
+
+if __name__ == "__main__":
+    uf = DictUnionFind()
+    uf.add("D")
+    uf.union("A", "B")
+    uf.union("B", "C")
+    duplicate = uf.union("A", "C")
+
+    assert uf.find("A") == uf.find("C")
+    assert uf.find("A") != uf.find("D")
+    assert not duplicate`
       },
       scenarios: [
         { title: '朋友圈连通分量与账户合并', tag: '社交/数据清洗', why: '已知多个相同手机号/邮箱属于同一个人，快速把散落账户归并成组。', example: 'LeetCode 账户合并、微信朋友圈数量统计。' },

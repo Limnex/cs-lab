@@ -34,7 +34,8 @@
           ['vec.reserve(cap)', '预先申请至少 cap 的容量避免频繁扩容', 'O(n)']
         ],
         builtinCode:
-`#include <iostream>
+`#include <cassert>
+#include <iostream>
 #include <vector>
 
 int main() {
@@ -47,6 +48,7 @@ int main() {
 
     std::cout << "下标2元素: " << nums.at(2) << "\\n";
     std::cout << "size=" << nums.size() << ", capacity=" << nums.capacity() << "\\n";
+    assert((nums == std::vector<int>{10, 15, 30, 40}));
     return 0;
 }`,
         tips: [
@@ -55,7 +57,8 @@ int main() {
           'nums[i] 不做越界检查（速度快但越界危险），调试阶段或不确定下标时优先用 nums.at(i)。'
         ],
         customCode:
-`#include <iostream>
+`#include <cassert>
+#include <iostream>
 #include <stdexcept>
 
 class DynamicArray {
@@ -96,7 +99,18 @@ public:
     }
 
     int size() const { return size_; }
-};`
+};
+
+int main() {
+    DynamicArray nums(2);
+    nums.pushBack(10);
+    nums.pushBack(30);
+    nums.insertAt(1, 20);  // 插入时触发扩容
+
+    assert(nums.size() == 3);
+    assert(nums.get(0) == 10 && nums.get(1) == 20 && nums.get(2) == 30);
+    return 0;
+}`
       },
       python: {
         header: '内置类型（无需 import）',
@@ -118,7 +132,10 @@ nums.insert(1, 15)   # 下标1插入 -> [10, 15, 20, 30, 40]
 removed = nums.pop(2) # 删除下标2元素 20 -> [10, 15, 30, 40]
 
 print(f"下标2元素: {nums[2]}, 倒数第一: {nums[-1]}")
-print(f"当前长度: {len(nums)}, 已删除: {removed}")`,
+print(f"当前长度: {len(nums)}, 已删除: {removed}")
+
+assert removed == 20
+assert nums == [10, 15, 30, 40]`,
         tips: [
           'Python 的 list 底层在 CPython 中是连续的 PyObject* 指针数组，因此可以混合存放不同类型，依然保持 O(1) 下标访问。',
           '千万别把 list 当队列频繁执行 list.pop(0) 或 list.insert(0, x)，头部操作会触发全体元素搬移，数据量大时极慢，请改用 collections.deque。',
@@ -157,7 +174,15 @@ print(f"当前长度: {len(nums)}, 已删除: {removed}")`,
     def __getitem__(self, idx: int) -> int:
         if idx < 0 or idx >= self._size:
             raise IndexError("下标越界")
-        return self._data[idx]`
+        return self._data[idx]
+
+if __name__ == "__main__":
+    nums = DynamicArray(2)
+    nums.append(10)
+    nums.append(30)
+    nums.insert(1, 20)  # 插入时触发扩容
+
+    assert [nums[i] for i in range(3)] == [10, 20, 30]`
       },
       scenarios: [
         { title: '图像像素矩阵与音频帧缓冲', tag: '多媒体', why: '连续内存布局让 CPU 缓存预取命中率极高，逐像素/采样点遍历速度最快。', example: 'OpenCV 图像帧缓冲、Web Audio 音频采样数组。' },
@@ -200,7 +225,8 @@ print(f"当前长度: {len(nums)}, 已删除: {removed}")`,
           ['fl.empty()', '判断链表是否为空', 'O(1)']
         ],
         builtinCode:
-`#include <forward_list>
+`#include <cassert>
+#include <forward_list>
 #include <iostream>
 
 int main() {
@@ -211,6 +237,7 @@ int main() {
 
     for (int x : fl) std::cout << x << " -> ";
     std::cout << "NULL\\n";
+    assert((fl == std::forward_list<int>{10, 20, 30, 40}));
     return 0;
 }`,
         tips: [
@@ -218,7 +245,8 @@ int main() {
           '所有修改操作都是 *_after（在某节点之后操作），因为单链表节点无法 O(1) 回头找前驱节点。'
         ],
         customCode:
-`#include <iostream>
+`#include <cassert>
+#include <iostream>
 
 struct ListNode {
     int val;
@@ -261,7 +289,21 @@ public:
         head_ = dummy.next;
         return true;
     }
-};`
+};
+
+int main() {
+    SinglyLinkedList list;
+    list.pushFront(20);
+    list.pushFront(10);
+    list.pushBack(30);
+
+    const bool removedHead = list.removeVal(10);
+    const bool removedTail = list.removeVal(30);
+    const bool foundAgain = list.removeVal(30);
+    assert(removedHead && removedTail);
+    assert(!foundAgain);
+    return 0;
+}`
       },
       python: {
         header: '无独立内置单链表（通常手写 Node 类）',
@@ -289,7 +331,9 @@ path = []
 while cur:
     path.append(str(cur.val))
     cur = cur.next
-print(" -> ".join(path) + " -> None")`,
+print(" -> ".join(path) + " -> None")
+
+assert path == ["5", "10", "20", "30"]`,
         tips: [
           '刷题或手写链表增删时，强烈建议使用虚拟头节点 dummy = Node(0, head)，避免单独写“头节点特殊分支”。',
           '修改指针顺序极重要：插入节点时必须先把 new_node.next 接好，再改 prev.next，否则链表后半段直接丢失。'
@@ -324,7 +368,19 @@ class SinglyLinkedList:
             return False
         prev.next = prev.next.next
         self.head = dummy.next
-        return True`
+        return True
+
+if __name__ == "__main__":
+    nodes = SinglyLinkedList()
+    nodes.push_front(20)
+    nodes.push_front(10)
+    nodes.push_back(30)
+    removed = nodes.delete_value(20)
+    missing = nodes.delete_value(99)
+
+    assert removed and not missing
+    assert nodes.head.val == 10 and nodes.head.next.val == 30
+    assert nodes.head.next.next is None`
       },
       scenarios: [
         { title: '哈希表拉链法冲突桶', tag: '底层结构', why: '每个桶内冲突元素数量动态变化且多在头部插入，单链表轻量省内存。', example: 'Java HashMap（短链阶段）、C++ unordered_map 底层桶链。' },
@@ -367,7 +423,9 @@ class SinglyLinkedList:
           ['lst.splice(pos, other, it)', 'O(1) 将另一个链表的节点直接剪切过来', 'O(1)']
         ],
         builtinCode:
-`#include <iostream>
+`#include <cassert>
+#include <iterator>
+#include <iostream>
 #include <list>
 
 int main() {
@@ -381,6 +439,7 @@ int main() {
     for (auto rit = lst.rbegin(); rit != lst.rend(); ++rit) {
         std::cout << *rit << " ";   // 反向遍历: 40 30 10 5
     }
+    assert((lst == std::list<int>{5, 10, 30, 40}));
     return 0;
 }`,
         tips: [
@@ -388,7 +447,8 @@ int main() {
           'std::list::splice 可以零拷贝把节点从一个位置“瞬移”到链表头部，是手写 C++ LRU 缓存的神器。'
         ],
         customCode:
-`struct DNode {
+`#include <cassert>
+struct DNode {
     int val;
     DNode* prev;
     DNode* next;
@@ -433,7 +493,25 @@ public:
         node->next->prev = node->prev;
         delete node;
     }
-};`
+};
+
+int main() {
+    DoublyLinkedList list;
+    list.pushFront(10);
+    list.pushBack(30);
+
+    // 直接观察 insertAfter 与 removeNode 如何维护一对已知相邻节点。
+    DNode left(10), right(30);
+    left.next = &right;
+    right.prev = &left;
+    list.insertAfter(&left, 20);
+    DNode* middle = left.next;
+    assert(middle->val == 20 && middle->prev == &left && right.prev == middle);
+
+    list.removeNode(middle);
+    assert(left.next == &right && right.prev == &left);
+    return 0;
+}`
       },
       python: {
         header: 'collections.deque（块状双链表）/ OrderedDict',
@@ -457,7 +535,10 @@ cache["c"] = 3
 cache.move_to_end("a")
 # 淘汰最久未使用的头部元素 ("b", 2)
 oldest = cache.popitem(last=False)
-print("淘汰:", oldest, "剩余顺序:", list(cache.keys()))`,
+print("淘汰:", oldest, "剩余顺序:", list(cache.keys()))
+
+assert oldest == ("b", 2)
+assert list(cache) == ["c", "a"]`,
         tips: [
           '如果需要双向链表来做双端队列，直接用 collections.deque 即可；如果需要 O(1) 把中间元素挪到两端（如 LRU 缓存），Python 标准库可直接用 OrderedDict。',
           '手写双向链表时，放两个哨兵节点 head 和 tail（dummy），可以省掉 90% 的空指针边界判断。'
@@ -494,7 +575,17 @@ class DoublyLinkedList:
         if node is self.head or node is self.tail:
             return
         node.prev.next = node.next
-        node.next.prev = node.prev`
+        node.next.prev = node.prev
+
+if __name__ == "__main__":
+    nodes = DoublyLinkedList()
+    left = nodes.push_front(10)
+    right = nodes.push_back(30)
+    assert left.next is right and right.prev is left
+
+    nodes.remove_node(left)
+    assert nodes.head.next is right and right.prev is nodes.head
+    assert right.next is nodes.tail and nodes.tail.prev is right`
       },
       scenarios: [
         { title: 'LRU 最近最少使用缓存淘汰', tag: '高频面试', why: '哈希表定位节点 + 双向链表 O(1) 摘除并挪到表头，淘汰尾节点也是 O(1)。', example: 'Redis LRU 缓存、Python @lru_cache、浏览器页面缓存。' },
@@ -537,7 +628,8 @@ class DoublyLinkedList:
           ['st.size()', '返回栈内元素个数', 'O(1)']
         ],
         builtinCode:
-`#include <iostream>
+`#include <cassert>
+#include <iostream>
 #include <stack>
 #include <string>
 
@@ -560,6 +652,8 @@ bool isValidParentheses(const std::string& s) {
 
 int main() {
     std::cout << std::boolalpha << isValidParentheses("({[]})") << "\\n";
+    assert(isValidParentheses("({[]})"));
+    assert(!isValidParentheses("([)]"));
     return 0;
 }`,
         tips: [
@@ -568,7 +662,8 @@ int main() {
           '如果偶尔需要遍历栈中所有历史元素，直接用 std::vector 当栈（push_back/pop_back/back）比 std::stack 更灵活。'
         ],
         customCode:
-`#include <stdexcept>
+`#include <cassert>
+#include <stdexcept>
 #include <vector>
 
 class ArrayStack {
@@ -592,7 +687,20 @@ public:
     }
 
     bool empty() const { return data_.empty(); }
-};`
+};
+
+int main() {
+    ArrayStack stack;
+    stack.push(10);
+    stack.push(20);
+    assert(stack.peek() == 20);
+
+    const int first = stack.pop();
+    const int second = stack.pop();
+    assert(first == 20 && second == 10);
+    assert(stack.empty());
+    return 0;
+}`
       },
       python: {
         header: '内置 list / collections.deque',
@@ -616,7 +724,10 @@ public:
     return len(stack) == 0
 
 print("({[]}) 是否有效:", is_valid_brackets("({[]})"))
-print("([)] 是否有效:", is_valid_brackets("([)]"))`,
+print("([)] 是否有效:", is_valid_brackets("([)]"))
+
+assert is_valid_brackets("({[]})")
+assert not is_valid_brackets("([)]")`,
         tips: [
           'Python 没有独立的标准库栈类（queue.LifoQueue 是给多线程加锁用的，单线程慢很多），平时直接用 list 的 append() 和 pop() 即可。',
           '切记不要在 list 的头部（下标 0）执行 insert(0) 和 pop(0) 来模拟栈，那会退化成 O(n)。'
@@ -640,7 +751,18 @@ print("([)] 是否有效:", is_valid_brackets("([)]"))`,
         return self._items[-1]
 
     def is_empty(self) -> bool:
-        return len(self._items) == 0`
+        return len(self._items) == 0
+
+if __name__ == "__main__":
+    stack = ArrayStack()
+    stack.push(10)
+    stack.push(20)
+    assert stack.peek() == 20
+
+    first = stack.pop()
+    second = stack.pop()
+    assert (first, second) == (20, 10)
+    assert stack.is_empty()`
       },
       scenarios: [
         { title: '程序函数调用栈（Call Stack）', tag: '操作系统', why: '后被调用的子函数必须先返回，才能恢复外层函数的局部变量和返回地址。', example: '递归函数执行栈、报错时打印的 Stack Trace 调用栈。' },
@@ -683,7 +805,8 @@ print("([)] 是否有效:", is_valid_brackets("([)]"))`,
           ['q.empty()', '判断队列是否为空', 'O(1)']
         ],
         builtinCode:
-`#include <iostream>
+`#include <cassert>
+#include <iostream>
 #include <queue>
 #include <string>
 
@@ -693,10 +816,13 @@ int main() {
     q.push("任务B");
     q.push("任务C");
 
+    assert(q.size() == 3 && q.front() == "任务A" && q.back() == "任务C");
+
     while (!q.empty()) {
         std::cout << "正在处理: " << q.front() << "\\n";
         q.pop(); // 记得先 front() 再 pop()
     }
+    assert(q.empty());
     return 0;
 }`,
         tips: [
@@ -704,7 +830,8 @@ int main() {
           'std::queue 底层默认基于 std::deque 实现，不会出现定长顺序数组的“假溢出”问题。'
         ],
         customCode:
-`#include <stdexcept>
+`#include <cassert>
+#include <stdexcept>
 
 struct QNode {
     int val;
@@ -745,7 +872,21 @@ public:
         delete tmp;
         return v;
     }
-};`
+};
+
+int main() {
+    LinkedQueue queue;
+    queue.enqueue(10);
+    queue.enqueue(20);
+    const int first = queue.dequeue();
+    const int second = queue.dequeue();
+    assert(first == 10 && second == 20);
+
+    queue.enqueue(30);  // 清空后重新入队，检验尾指针重置。
+    const int afterRefill = queue.dequeue();
+    assert(afterRefill == 30);
+    return 0;
+}`
       },
       python: {
         header: 'from collections import deque',
@@ -764,9 +905,13 @@ q.append("客户1")
 q.append("客户2")
 q.append("客户3")
 
+served = []
 while q:
     cur = q.popleft()  # 务必用 popleft()，O(1)
-    print(f"叫号办理: {cur}，剩余人数: {len(q)}")`,
+    served.append(cur)
+    print(f"叫号办理: {cur}，剩余人数: {len(q)}")
+
+assert served == ["客户1", "客户2", "客户3"]`,
         tips: [
           '初学者最常见错误：用普通 list 的 pop(0) 做队列！pop(0) 是 O(n)，10 万条数据能卡死程序，永远使用 collections.deque 的 popleft()。',
           '标准库还有 queue.Queue，但它是带线程锁的并发安全队列，单线程算法题请用 collections.deque。'
@@ -791,7 +936,23 @@ while q:
             raise IndexError("队列为空")
         val = self.buf[self.front]
         self.front += 1
-        return val`
+        return val
+
+if __name__ == "__main__":
+    queue = NaiveArrayQueue(2)
+    queue.enqueue(10)
+    queue.enqueue(20)
+    first = queue.dequeue()
+    assert first == 10
+
+    try:
+        queue.enqueue(30)
+    except OverflowError:
+        pass
+    else:
+        raise AssertionError("rear 到尾后应发生假溢出")
+    second = queue.dequeue()
+    assert second == 20`
       },
       scenarios: [
         { title: '广度优先搜索（BFS）', tag: '核心算法', why: '按距离由近及远逐层扩张节点，先发现的节点必须先展开邻居。', example: '无权图最短路径、二叉树层序遍历。' },
@@ -833,7 +994,8 @@ while q:
           ['isEmpty()', 'size == 0', 'O(1)']
         ],
         builtinCode:
-`#include <iostream>
+`#include <cassert>
+#include <iostream>
 #include <vector>
 
 // C++ 标准库未单独提供定容循环队列，但用 vector 只需十几行即可封装 RingBuffer
@@ -871,6 +1033,8 @@ int main() {
     cq.deQueue();
     cq.enQueue(40); cq.enQueue(50); // tail 取模绕回下标 0 复用空间
     std::cout << "Front=" << cq.Front() << ", Rear=" << cq.Rear() << "\\n";
+    assert(cq.Front() == 20 && cq.Rear() == 50);
+    assert(cq.isFull());
     return 0;
 }`,
         tips: [
@@ -878,7 +1042,8 @@ int main() {
           '当容量 cap 选为 2 的幂（如 1024）时，工程上常用位运算 idx & (cap - 1) 替代 % cap，速度更快。'
         ],
         customCode:
-`// 预留1个空位法（无需维护 count 变量）：实际可用容量为 cap - 1
+`#include <cassert>
+// 预留1个空位法（无需维护 count 变量）：实际可用容量为 cap - 1
 class RingBufferReserveOne {
     int* buf_;
     int cap_;
@@ -907,7 +1072,26 @@ public:
         front_ = (front_ + 1) % cap_;
         return true;
     }
-};`
+};
+
+int main() {
+    RingBufferReserveOne queue(2);
+    const bool addedFirst = queue.push(10);
+    const bool addedSecond = queue.push(20);
+    const bool addedWhenFull = queue.push(99);
+    assert(addedFirst && addedSecond && !addedWhenFull && queue.isFull());
+
+    int first = 0;
+    const bool poppedFirst = queue.pop(first);
+    const bool addedAfterPop = queue.push(30);
+    assert(poppedFirst && first == 10 && addedAfterPop);
+
+    int second = 0, third = 0;
+    const bool poppedSecond = queue.pop(second);
+    const bool poppedThird = queue.pop(third);
+    assert(poppedSecond && poppedThird && second == 20 && third == 30 && queue.isEmpty());
+    return 0;
+}`
       },
       python: {
         header: 'from collections import deque（maxlen）或定长 list',
@@ -927,7 +1111,9 @@ ring.append(10)
 ring.append(20)
 ring.append(30)
 ring.append(40)  # 自动挤掉最旧的 10 -> deque([20, 30, 40])
-print("覆盖式环形缓冲:", list(ring))`,
+print("覆盖式环形缓冲:", list(ring))
+
+assert list(ring) == [20, 30, 40]`,
         tips: [
           '注意区分语义：collections.deque(maxlen=k) 在队列满后继续 append 会静默覆盖最老元素；如果需要“满时拒绝插入”，请使用下方的取模循环队列类。',
           'Python 中 (-1) % 8 等于 7（不同于 C++ 的 -1），但写 (tail - 1 + cap) % cap 依然是更易移植的好习惯。'
@@ -962,7 +1148,19 @@ print("覆盖式环形缓冲:", list(ring))`,
     def peek_front(self) -> int:
         if self.size == 0:
             raise IndexError("循环队列为空")
-        return self.buf[self.front]`
+        return self.buf[self.front]
+
+if __name__ == "__main__":
+    queue = CircularQueue(2)
+    added = [queue.enqueue(value) for value in (10, 20, 99)]
+    assert added == [True, True, False]
+
+    first = queue.dequeue()
+    wrapped = queue.enqueue(30)
+    assert first == 10 and wrapped and queue.peek_front() == 20
+
+    rest = [queue.dequeue(), queue.dequeue()]
+    assert rest == [20, 30]`
       },
       scenarios: [
         { title: '高性能网络与串口收发缓冲区', tag: '嵌入式/网络', why: '中断/网卡不断写入字节流，业务线程不断消费，零动态 malloc 分配极稳定。', example: 'Linux 内核 kfifo、网卡 DMA Ring Buffer、串口 UART 缓冲。' },
@@ -1004,7 +1202,8 @@ print("覆盖式环形缓冲:", list(ring))`,
           ['dq[i]', '支持随机下标访问（一次指针数组查表）', 'O(1)']
         ],
         builtinCode:
-`#include <deque>
+`#include <cassert>
+#include <deque>
 #include <iostream>
 #include <vector>
 
@@ -1024,6 +1223,7 @@ std::vector<int> maxSlidingWindow(const std::vector<int>& nums, int k) {
 int main() {
     auto ans = maxSlidingWindow({1, 3, -1, -3, 5, 3, 6, 7}, 3);
     for (int x : ans) std::cout << x << " ";
+    assert((ans == std::vector<int>{3, 3, 5, 5, 6, 7}));
     return 0;
 }`,
         tips: [
@@ -1031,7 +1231,8 @@ int main() {
           '虽然 std::deque 支持 dq[i]，但它的内存并不完全连续（分块连续），所以绝对不能用 &dq[0] 当作 C 风格连续数组传参。'
         ],
         customCode:
-`#include <stdexcept>
+`#include <cassert>
+#include <stdexcept>
 #include <vector>
 
 // 基于环形数组实现的双向队列
@@ -1072,7 +1273,23 @@ public:
         --size_;
         return buf_[tail_];
     }
-};`
+};
+
+int main() {
+    CircularDeque queue(3);
+    const bool addedLeft = queue.pushFront(10);
+    const bool addedRight = queue.pushBack(30);
+    const bool addedNewLeft = queue.pushFront(5);
+    assert(addedLeft && addedRight && addedNewLeft);
+
+    const int first = queue.popFront();
+    const int last = queue.popBack();
+    assert(first == 5 && last == 30);
+
+    const int remaining = queue.popFront();
+    assert(remaining == 10);
+    return 0;
+}`
       },
       python: {
         header: 'from collections import deque',
@@ -1093,7 +1310,10 @@ print("当前双端队列:", list(dq))
 
 left = dq.popleft() # 左端出 -> 10
 right = dq.pop()    # 右端出 -> 40
-print(f"弹出左端={left}, 右端={right}, 剩余={list(dq)}")`,
+print(f"弹出左端={left}, 右端={right}, 剩余={list(dq)}")
+
+assert (left, right) == (10, 40)
+assert list(dq) == [20, 30]`,
         tips: [
           '在 Python 中，collections.deque 是写栈、队列、BFS 和单调队列的万能标准库，速度极快（底层是 C 语言实现的双向块链表）。',
           '切勿在 deque 上频繁做切片或中间索引查找（如 dq[5000]），如果需要频繁中间随机访问请改用 list。'
@@ -1136,7 +1356,21 @@ print(f"弹出左端={left}, 右端={right}, 剩余={list(dq)}")`,
             raise IndexError("空队列")
         self.rear = (self.rear - 1 + self.cap) % self.cap
         self.size -= 1
-        return self.buf[self.rear]`
+        return self.buf[self.rear]
+
+if __name__ == "__main__":
+    queue = CircularDeque(3)
+    added_left = queue.push_front(10)
+    added_right = queue.push_back(30)
+    added_new_left = queue.push_front(5)
+    assert added_left and added_right and added_new_left
+
+    first = queue.pop_front()
+    last = queue.pop_back()
+    assert (first, last) == (5, 30)
+
+    remaining = queue.pop_front()
+    assert remaining == 10 and queue.size == 0`
       },
       scenarios: [
         { title: '单调队列求滑动窗口极值', tag: '高频算法', why: '队头需要淘汰过期窗口元素，队尾需要弹出破坏单调性的元素，双端都要 O(1) 操作。', example: '股票滑动窗口最高价、限流窗口峰值统计。' },
