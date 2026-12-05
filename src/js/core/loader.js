@@ -69,31 +69,36 @@
     return ensureBundle(bundleId);
   }
 
-  function ensureTopic(topicId, submode) {
-    var index = CSLab.getTopicIndexEntry(topicId);
-    var id = index ? index.id : topicId;
-    if (id === 'queue' && (topicId === 'circular-queue' || submode === 'circular') &&
-        CSLab.getTopicById('circular-queue')?.domainId === 'data-structures') id = 'circular-queue';
+  function isDeferredTopic(index) {
+    // 待扩展专题已有 M0.3 实验，仍需注册存量详情。
+    return Boolean(index.milestone) && index.milestone !== 'M0.3' && index.statusTag !== 'extended';
+  }
 
+  function ensureTopic(topicId) {
+    var index = CSLab.getTopicIndexEntry(topicId);
+    if (!index) return Promise.reject(bundleError('UNKNOWN_TOPIC', null, '未登记专题 ' + topicId));
+    var pending = { status: 'pending', index: index, topic: null, mount: null };
+    var deferred = isDeferredTopic(index);
+    var bundle = bundles.get(index.bundleId);
     function registered() {
-      var topic = CSLab.getTopicById(id);
-      return topic && { status: 'ready', index: index, topic: topic, mount: CSLab.getVisualizer(id) };
+      var topic = CSLab.getTopicById(index.id);
+      return topic && { status: 'ready', index: index, topic: topic, mount: CSLab.getVisualizer(index.id) };
     }
 
     var existing = registered();
     if (existing) return Promise.resolve(existing);
-    if (!index) return Promise.reject(bundleError('UNKNOWN_TOPIC', null, '未登记专题 ' + topicId));
+    if (deferred && bundle?.manifest.pending) return Promise.resolve(pending);
     return ensureBundle(index.bundleId).then(function () {
       var ready = registered();
       if (ready) return ready;
-      var error = bundleError('TOPIC_NOT_REGISTERED', index.bundleId, '加载包未注册专题 ' + id);
-      var bundle = bundles.get(index.bundleId);
+      if (deferred) return pending;
+      var error = bundleError('TOPIC_NOT_REGISTERED', index.bundleId, '加载包未注册专题 ' + index.id);
       bundle.state = 'error';
       bundle.error = error;
       throw error;
     }, function (error) {
-      if (error.code !== 'SCRIPT_UNAVAILABLE' || !index.milestone) throw error;
-      return { status: 'pending', index: index, topic: null, mount: null, error: error };
+      if (error.code !== 'SCRIPT_UNAVAILABLE' || !deferred) throw error;
+      return Object.assign(pending, { error: error });
     });
   }
 
@@ -101,6 +106,7 @@
     registerBundle: registerBundle,
     ensureBundle: ensureBundle,
     ensureTopic: ensureTopic,
+    isDeferredTopic: isDeferredTopic,
     getBundleState: function (id) { return bundles.get(id)?.state || 'idle'; },
     retryBundle: retryBundle
   };

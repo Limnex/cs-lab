@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { codeFieldsFor, languages, nonBlank } from './check-metadata.mjs';
+import { codeFieldsFor, codeVariantsFor, languages, nonBlank } from './check-metadata.mjs';
 import { isMain, runCli } from './verify-all.mjs';
 
 const runFile = promisify(execFile);
@@ -36,10 +36,12 @@ function collectSnippets(topics, topic, errors) {
     if (!entry || (topic && entry.id !== topic)) continue;
     const fields = codeFieldsFor(entry);
     if (!fields.length) errors.push(`${entry.id} 的 codePolicy 无效（${entry.codePolicy}）`);
-    for (const language of languages) {
-      for (const field of fields) {
-        const label = `${entry.id}.${language}.${field}`;
-        snippets.push({ label, language, code: entry[language]?.[field] });
+    for (const [variant, detail] of codeVariantsFor(entry)) {
+      for (const language of languages) {
+        for (const field of fields) {
+          const label = `${variant}.${language}.${field}`;
+          snippets.push({ label, language, code: detail?.[language]?.[field] });
+        }
       }
     }
   }
