@@ -9,8 +9,9 @@
 <body>
   <header class="topbar">
     <div class="topbar-left">
-      <button id="sidebarToggleBtn" class="icon-btn mobile-only" type="button" aria-label="切换导航菜单" title="切换菜单">
-        <span class="hamburger-icon">☰</span>
+      <button id="sidebarToggleBtn" class="icon-btn mobile-only" type="button" aria-label="切换导航菜单"
+        aria-controls="sidebar" aria-expanded="false">
+        <span class="hamburger-icon" aria-hidden="true">☰</span>
       </button>
       <a href="#overview" id="brandHomeLink" class="brand">
         <span class="brand-logo" aria-hidden="true">{ }</span>
@@ -19,12 +20,11 @@
           <small>编程知识交互实验室</small>
         </span>
       </a>
-      <nav id="domainTabs" class="domain-tabs" aria-label="知识领域导航"></nav>
     </div>
-
+    <nav id="domainTabs" class="domain-tabs" aria-label="知识领域导航"></nav>
     <div class="topbar-right">
-      <button id="themeToggleBtn" class="btn btn-ghost" type="button" title="切换浅色/深色主题">
-        <span id="themeIcon" aria-hidden="true">🌙</span>
+      <button id="themeToggleBtn" class="btn btn-ghost" type="button" aria-label="深色主题" aria-pressed="false">
+        <span id="themeIcon" aria-hidden="true">☾</span>
         <span id="themeLabel">深色</span>
       </button>
     </div>
@@ -32,53 +32,61 @@
 
   <div class="app-shell">
     <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
-
-    <aside id="sidebar" class="sidebar" aria-label="知识点目录">
-      <div class="sidebar-search">
-        <span class="search-icon" aria-hidden="true">🔍</span>
-        <input
-          id="topicSearch"
-          type="search"
-          placeholder="搜索结构、英文名或关键词..."
-          autocomplete="off"
-        />
-        <button id="clearSearchBtn" class="clear-search-btn hidden" type="button" aria-label="清空搜索">×</button>
+    <aside id="sidebar" class="sidebar" aria-label="专题导航">
+      <div class="sidebar-head">
+        <a id="overviewNavBtn" class="nav-overview-btn" href="#overview">专题总览</a>
+        <div id="sidebarView" class="segmented" role="group" aria-label="导航视图">
+          <button class="seg-btn active" type="button" data-sidebar-view="catalog" aria-pressed="true">分类目录</button>
+          <button class="seg-btn" type="button" data-sidebar-view="roadmap" aria-pressed="false">学习路线</button>
+        </div>
+        <div class="sidebar-search">
+          <input id="topicSearch" type="search" aria-label="检索专题" placeholder="搜索专题、编号或别名" autocomplete="off" />
+          <button id="clearSearchBtn" class="clear-search-btn hidden" type="button" aria-label="清空搜索">×</button>
+        </div>
+        <div class="sidebar-filters">
+          <select id="sidebarDifficulty" class="select-sm" aria-label="筛选难度">
+            <option value="all">全部难度</option>
+            <option value="L1">L1</option>
+            <option value="L2">L2</option>
+            <option value="L3">L3</option>
+          </select>
+          <select id="sidebarProgress" class="select-sm" aria-label="筛选学习进度">
+            <option value="all">全部状态</option>
+            <option value="unstarted">未开始</option>
+            <option value="learning">学习中</option>
+            <option value="mastered">已掌握</option>
+          </select>
+        </div>
       </div>
-
-      <div class="sidebar-overview-wrap">
-        <button id="overviewNavBtn" class="nav-overview-btn active" type="button">
-          <span class="nav-item-icon">🧭</span>
-          <span class="nav-item-text">横向对比与选型指南</span>
-          <span class="nav-count-badge" id="topicCountBadge">14</span>
-        </button>
-      </div>
-
-      <nav id="sidebarNav" class="sidebar-nav"></nav>
-
-      <div class="sidebar-footer">
-        <div class="sidebar-footer-title">离线多文件架构 · 零外部依赖</div>
-        <div class="sidebar-footer-sub">已预留 <code>modules/</code> 扩展位，后续可平滑接入算法、网络、操作系统等内容。</div>
-      </div>
+      <nav id="sidebarNav" class="sidebar-nav" aria-label="当前目录"></nav>
     </aside>
 
     <main id="workspace" class="workspace" tabindex="-1">
-      <div class="loading-placeholder">正在加载 CS Lab 交互实验室...</div>
+      <p class="loading-placeholder" role="status">正在加载 CS Lab…</p>
     </main>
   </div>
 
-  <!-- 核心引擎 -->
   <script src="src/js/core/app-core.js"></script>
-
-  <!-- 数据结构模块：知识内容与 C++/Python 实现 -->
+  <script src="src/js/core/loader.js"></script>
+  <script src="src/js/core/timeline-player.js"></script>
+  <script src="src/js/core/roadmap-progress.js"></script>
+  <script src="src/js/core/validator.js"></script>
+  <script src="src/js/primitives/array-bar-view.js"></script>
+  <script src="src/js/primitives/matrix-table-view.js"></script>
+  <script src="src/js/primitives/tree-svg-view.js"></script>
+  <script src="src/js/primitives/graph-svg-view.js"></script>
+  <script src="src/js/primitives/aux-state-panel.js"></script>
+  <script src="src/js/primitives/pseudo-code-panel.js"></script>
+  <script src="src/js/registry/domains.js"></script>
+  <script src="src/js/registry/topic-index.js"></script>
+  <script src="src/js/registry/roadmap-data.js"></script>
+  <script src="src/js/registry/matrices-data.js"></script>
+  <script src="src/js/registry/bundles-manifest.js"></script>
   <script src="src/js/modules/data-structures/data-linear.js"></script>
   <script src="src/js/modules/data-structures/data-nonlinear.js"></script>
-
-  <!-- 数据结构模块：交互可视化引擎 -->
   <script src="src/js/modules/data-structures/viz-linear.js"></script>
   <script src="src/js/modules/data-structures/viz-tree.js"></script>
   <script src="src/js/modules/data-structures/viz-hash-graph.js"></script>
-
-  <!-- 通用外壳与路由渲染 -->
   <script src="src/js/core/router-ui.js"></script>
 </body>
 </html>

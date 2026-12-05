@@ -10,6 +10,13 @@ export function check({ roadmap, topicIndex, topics }, { strict } = {}) {
     return { summary: strict ? '路线未注册。' : 'CSLab.roadmap 尚未落地，跳过检查。', errors };
   }
 
+  const stages = roadmap.getStages?.();
+  const expectedStages = new Set(Array.from({ length: 8 }, (_, i) => `stage-${i + 1}`));
+  if (!Array.isArray(stages) || stages.length !== expectedStages.size ||
+    new Set(stages.map((stage) => stage?.id)).size !== expectedStages.size ||
+    stages.some((stage) => !expectedStages.has(stage?.id) || stage.id !== `stage-${stage.order}`)) {
+    errors.push('路线必须包含完整的 8 个阶段及对应序号');
+  }
   const nodes = roadmap.getNodes?.() ?? roadmap.nodes;
   if (!Array.isArray(nodes)) return { summary: '无法读取路线节点。', errors: ['roadmap 必须提供节点列表'] };
   const index = new Map([...topics, ...topicIndex].filter(Boolean).map((entry) => [entry.id, entry]));
@@ -28,6 +35,7 @@ export function check({ roadmap, topicIndex, topics }, { strict } = {}) {
       errors.push(`${id} 的 order 无效或重复（${node.order}）`);
     }
     orders.add(node.order);
+    if (!expectedStages.has(node.stageId)) errors.push(`${id} 引用了未登记阶段 ${node.stageId}`);
     const topic = index.get(node.topicId);
     if (!topicCodes.includes(topic?.code)) errors.push(`${id} 引用了未登记专题 ${node.topicId}`);
     else covered.add(topic.code);
@@ -71,8 +79,9 @@ export function check({ roadmap, topicIndex, topics }, { strict } = {}) {
     || dependentKnapsack?.targetSubmode !== 'dependency'
     || index.get(dependentKnapsack?.topicId)?.code !== 'T45'
     || index.get(treeDp?.topicId)?.code !== 'T47'
-    || !Array.isArray(dependentKnapsack.prereqNodeIds) || !dependentKnapsack.prereqNodeIds.includes('S47')) {
-    errors.push('S48 须在 S47 树形 DP 之后，以 S47 为前置，并指向 T45 的 dependency 子模式');
+    || !Array.isArray(dependentKnapsack.prereqNodeIds)
+    || !['S45', 'S47'].every((id) => dependentKnapsack.prereqNodeIds.includes(id))) {
+    errors.push('S48 须在 S47 树形 DP 之后，以 S45 和 S47 为前置，并指向 T45 的 dependency 子模式');
   }
 
   return { summary: `检查 ${byId.size}/56 个节点，覆盖 ${covered.size}/55 个专题，倒置数=${inversions.size}。`, errors };

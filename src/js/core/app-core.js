@@ -3,7 +3,10 @@
 
   var domains = [];
   var topics = [];
-  var visualizers = {};
+  var visualizers = Object.create(null);
+  var topicIndex = new Map();
+  var matrices = new Map();
+  var algoVisualizers = new Map();
 
   var state = {
     speed: 'normal',
@@ -18,7 +21,7 @@
     fast: 1.4
   };
 
-  var activeRunner = null;
+  var activeController = null;
   var runnerListeners = new Set();
 
   function notifyRunnerState() {
@@ -28,6 +31,20 @@
         cb(snap);
       } catch (e) { /* ignore */ }
     });
+  }
+
+  function setActiveController(controller) {
+    if (activeController === controller) return;
+    var previous = activeController;
+    activeController = controller || null;
+    if (previous) previous.pause();
+    notifyRunnerState();
+  }
+
+  function releaseActiveController(controller) {
+    if (activeController !== controller) return;
+    activeController = null;
+    notifyRunnerState();
   }
 
   function deepClone(obj) {
@@ -147,6 +164,13 @@
     var history = [];
     var cursor = -1;
     var running = false;
+    var paused = false;
+    var mode = state.playMode;
+    var speed = state.speed;
+
+    function changed() {
+      if (activeController === runner) notifyRunnerState();
+    }
     var pendingResolve = null;
     var pendingMs = 0;
     var pendingTimerId = null;
@@ -185,8 +209,8 @@
 
     function scheduleAutoResume(t) {
       clearTimers();
-      if (!pendingResolve || destroyed || t !== token) return;
-      var scaled = Math.max(80, Math.round((pendingMs || 400) * getSpeedMultiplier()));
+      if (!pendingResolve || destroyed || t !== token || paused) return;
+      var scaled = Math.max(80, Math.round((pendingMs || 400) * SPEED_MAP[speed]));
       pendingTimerId = setTimeout(function () {
         pendingTimerId = null;
         if (destroyed || t !== token || !pendingResolve) return;
@@ -194,22 +218,22 @@
         pendingResolve = null;
         pendingMs = 0;
         r(true);
-        notifyRunnerState();
+        changed();
       }, scaled);
     }
 
     function scheduleReplayCatchup() {
       clearTimers();
-      if (destroyed || state.playMode !== 'auto') return;
+      if (destroyed || paused || mode !== 'auto') return;
       if (cursor < history.length - 1) {
-        var delay = Math.max(180, Math.round(360 * getSpeedMultiplier()));
+        var delay = Math.max(180, Math.round(360 * SPEED_MAP[speed]));
         replayTimerId = setTimeout(function () {
           replayTimerId = null;
-          if (destroyed || state.playMode !== 'auto') return;
+          if (destroyed || paused || mode !== 'auto') return;
           if (cursor < history.length - 1) {
             cursor += 1;
             restoreFrame(history[cursor]);
-            notifyRunnerState();
+            changed();
             scheduleReplayCatchup();
           }
         }, delay);
@@ -217,24 +241,25 @@
         var t = token;
         pendingTimerId = setTimeout(function () {
           pendingTimerId = null;
-          if (destroyed || t !== token || state.playMode !== 'auto' || !pendingResolve) return;
+          if (destroyed || t !== token || mode !== 'auto' || !pendingResolve) return;
           var r = pendingResolve;
           pendingResolve = null;
           pendingMs = 0;
           r(true);
-          notifyRunnerState();
+          changed();
         }, 120);
       }
     }
 
     var runner = {
       start: function () {
+        paused = false;
         token += 1;
         running = false;
         cancelPending(false);
         history = [];
         cursor = -1;
-        notifyRunnerState();
+        changed();
         return token;
       },
       isAlive: function (t) {
@@ -255,13 +280,14 @@
           pendingResolve = resolve;
           pendingMs = ms;
 
-          if (state.playMode !== 'step') {
+          if (mode === 'auto' && !paused) {
             scheduleAutoResume(t);
           }
-          notifyRunnerState();
+          changed();
         });
       },
       run: function (asyncFn) {
+        if (destroyed) return;
         var self = this;
         var tok = self.start();
         var initFrame = captureFrame();
@@ -270,11 +296,11 @@
           cursor = 0;
         }
         running = true;
-        notifyRunnerState();
+        changed();
 
         Promise.resolve()
           .then(function () {
-            return asyncFn(tok);
+            if (self.isAlive(tok)) return asyncFn(tok);
           })
           .then(
             function () {
@@ -288,12 +314,12 @@
                   cursor = history.length - 1;
                 }
               }
-              notifyRunnerState();
+              changed();
             },
             function (err) {
               if (!self.isAlive(tok)) return;
               running = false;
-              notifyRunnerState();
+              changed();
               if (typeof console !== 'undefined' && console.error) {
                 console.error(err);
               }
@@ -316,23 +342,63 @@
           }
         }
         running = false;
-        notifyRunnerState();
+        changed();
+      },
+      play: function () {
+        if (destroyed) return;
+        paused = false;
+        if (mode === 'step') runner.stepNext();
+        else scheduleReplayCatchup();
+        changed();
+      },
+      pause: function () {
+        paused = true;
+        clearTimers();
+        changed();
+      },
+      setMode: function (value) {
+        if ((value !== 'step' && value !== 'auto') || value === mode) return;
+        mode = value;
+        if (mode === 'auto') paused = false;
+        runner.onModeChanged();
+      },
+      setSpeed: function (value) {
+        if (!Object.hasOwn(SPEED_MAP, value)) return;
+        speed = value;
+        if (pendingTimerId !== null && cursor === history.length - 1) scheduleAutoResume(token);
+        else if (replayTimerId !== null) scheduleReplayCatchup();
+        changed();
+      },
+      seekTo: function () { return false; },
+      reset: function () {
+        if (destroyed) return;
+        token += 1;
+        running = false;
+        paused = true;
+        cancelPending(false);
+        if (history.length) {
+          cursor = 0;
+          restoreFrame(history[0]);
+        }
+        changed();
       },
       stepPrev: function () {
         if (destroyed || cursor <= 0) return false;
+        if (mode === 'auto') paused = true;
         clearTimers();
         cursor -= 1;
         restoreFrame(history[cursor]);
-        notifyRunnerState();
+        changed();
         return true;
       },
       stepNext: function () {
-        if (destroyed) return false;
+        if (destroyed || (cursor >= history.length - 1 && !pendingResolve)) return false;
+        if (mode === 'auto') paused = true;
         clearTimers();
         if (cursor < history.length - 1) {
           cursor += 1;
           restoreFrame(history[cursor]);
-          notifyRunnerState();
+          changed();
           return true;
         }
         if (pendingResolve) {
@@ -340,19 +406,19 @@
           pendingResolve = null;
           pendingMs = 0;
           r(true);
-          notifyRunnerState();
+          changed();
           return true;
         }
         return false;
       },
       onModeChanged: function () {
         if (destroyed) return;
-        if (state.playMode === 'step') {
+        if (mode === 'step') {
           clearTimers();
-          notifyRunnerState();
+          changed();
         } else {
           scheduleReplayCatchup();
-          notifyRunnerState();
+          changed();
         }
       },
       getState: function () {
@@ -360,10 +426,13 @@
         var hasWaiting = Boolean(pendingResolve);
         var hasHistoryForward = cursor >= 0 && cursor < total - 1;
         return {
+          playMode: mode,
+          speed: speed,
+          canSeek: false,
           canPrev: cursor > 0,
           canNext: hasHistoryForward || hasWaiting,
-          waitingNext: state.playMode === 'step' && (hasWaiting || hasHistoryForward),
-          running: running,
+          waitingNext: mode === 'step' && (hasWaiting || hasHistoryForward),
+          running: !paused && (running || replayTimerId !== null),
           cursor: cursor,
           total: total
         };
@@ -372,22 +441,18 @@
         token += 1;
         running = false;
         cancelPending(false);
-        notifyRunnerState();
+        changed();
       },
       destroy: function () {
         destroyed = true;
         token += 1;
         running = false;
         cancelPending(false);
-        if (activeRunner === runner) {
-          activeRunner = null;
-        }
-        notifyRunnerState();
+        releaseActiveController(runner);
       }
     };
 
-    activeRunner = runner;
-    notifyRunnerState();
+    setActiveController(runner);
     return runner;
   }
 
@@ -428,7 +493,7 @@
       domains.push(domain);
     }
     domains.sort(function (a, b) {
-      return (a.order || 999) - (b.order || 999);
+      return (a.order ?? 999) - (b.order ?? 999);
     });
   }
 
@@ -440,6 +505,28 @@
     } else {
       topics.push(topic);
     }
+    if (topic.id === 'circular-queue' && topic.domainId === 'data-structures' && topicIndex.has('queue')) return;
+    var entry = Object.assign({}, topicIndex.get(topic.id));
+    var isLegacy = entry.code && topic.domainId === 'data-structures' && !topic.code;
+    if (!isLegacy) {
+      ['id', 'code', 'domainId', 'category', 'kind', 'difficulty', 'name', 'enName', 'aliases', 'badge',
+        'summary', 'submodes', 'codePolicy', 'hasCustomInput', 'bundleId', 'statusTag', 'milestone'
+      ].forEach(function (key) {
+        if (topic[key] !== undefined) entry[key] = topic[key];
+      });
+      topicIndex.set(topic.id, entry);
+    }
+  }
+
+  function registerTopicIndex(entries) {
+    entries.forEach(function (entry) {
+      topicIndex.set(entry.id, Object.assign({}, topicIndex.get(entry.id), entry));
+    });
+    if (topicIndex.has('queue') && !topicIndex.get('circular-queue')?.code) topicIndex.delete('circular-queue');
+  }
+
+  function getTopicIndexEntry(id) {
+    return topicIndex.get(id === 'circular-queue' ? 'queue' : id) || topicIndex.get(id) || null;
   }
 
   function registerVisualizer(topicId, mountFn) {
@@ -469,21 +556,15 @@
   }
 
   function getSpeedMultiplier() {
-    return SPEED_MAP[state.speed] || 1.0;
-  }
-
-  function setSpeed(speed) {
-    if (SPEED_MAP[speed]) {
-      state.speed = speed;
-    }
+    return SPEED_MAP[getSpeed()] || 1.0;
   }
 
   function getSpeed() {
-    return state.speed;
+    return activeController ? activeController.getState().speed : state.speed;
   }
 
   function getPlayMode() {
-    return state.playMode;
+    return activeController ? activeController.getState().playMode : state.playMode;
   }
 
   function setPlayMode(mode) {
@@ -491,34 +572,15 @@
     try {
       localStorage.setItem('cslab_play_mode', state.playMode);
     } catch (e) { /* ignore */ }
-    if (activeRunner && typeof activeRunner.onModeChanged === 'function') {
-      activeRunner.onModeChanged();
-    } else {
-      notifyRunnerState();
-    }
-  }
-
-  function stepPrev() {
-    if (activeRunner && typeof activeRunner.stepPrev === 'function') {
-      return activeRunner.stepPrev();
-    }
-    return false;
-  }
-
-  function stepNext() {
-    if (activeRunner && typeof activeRunner.stepNext === 'function') {
-      return activeRunner.stepNext();
-    }
-    return false;
+    if (activeController) activeController.setMode(state.playMode);
+    else notifyRunnerState();
   }
 
   function getRunnerState() {
-    var base = activeRunner && typeof activeRunner.getState === 'function'
-      ? activeRunner.getState()
-      : { canPrev: false, canNext: false, waitingNext: false, running: false, cursor: -1, total: 0 };
-    base.playMode = state.playMode;
-    base.speed = state.speed;
-    return base;
+    return activeController ? activeController.getState() : {
+      playMode: state.playMode, speed: state.speed, canSeek: false, canPrev: false,
+      canNext: false, waitingNext: false, running: false, cursor: -1, total: 0
+    };
   }
 
   function onRunnerStateChange(cb) {
@@ -550,7 +612,7 @@
         setTheme(savedTheme);
       }
       var savedSpeed = localStorage.getItem('cslab_speed');
-      if (savedSpeed && SPEED_MAP[savedSpeed]) {
+      if (Object.hasOwn(SPEED_MAP, savedSpeed)) {
         state.speed = savedSpeed;
       }
       var savedMode = localStorage.getItem('cslab_play_mode');
@@ -561,11 +623,13 @@
   }
 
   function saveSpeedPreference(speed) {
-    setSpeed(speed);
+    if (!Object.hasOwn(SPEED_MAP, speed)) return;
+    state.speed = speed;
     try {
-      localStorage.setItem('cslab_speed', state.speed);
+      localStorage.setItem('cslab_speed', speed);
     } catch (e) { /* ignore */ }
-    notifyRunnerState();
+    if (activeController) activeController.setSpeed(speed);
+    else notifyRunnerState();
   }
 
   function createSvgEl(tag, attrs) {
@@ -576,6 +640,193 @@
       });
     }
     return el;
+  }
+
+  function registerAlgoVisualizer(topicId, factory) {
+    if (!topicId || !factory || typeof factory.buildFrames !== 'function') return;
+    algoVisualizers.set(topicId, factory);
+    api.registerVisualizer(topicId, function (host, ctx) {
+      return mountAlgoVisualizer(host, ctx, factory);
+    });
+  }
+
+  function mountAlgoVisualizer(host, ctx, factory) {
+    var topic = ctx.topic;
+    var submode = ctx.initialSubmode;
+    var currentPreset;
+    var inputSpec = topic.inputSpec || {};
+    var fields = inputSpec.fields || [];
+    var fieldControls = new Map();
+    var fieldParsers = {
+      'number-array': 'parseNumberArray', string: 'parseString', matrix: 'parseMatrix',
+      graph: 'parseGraph', knapsack: 'parseKnapsack', bigint: 'parseBigInt'
+    };
+
+    host.innerHTML =
+      '<div class="algo-controls"><label>预设用例 <select data-algo-presets></select></label>' +
+      '<form data-algo-input></form><p data-algo-status role="status"></p></div>' +
+      '<div class="algo-layout"><div data-algo-stage></div><div data-algo-aux></div>' +
+      '<div data-algo-code></div></div>';
+    var presetSelect = host.querySelector('[data-algo-presets]');
+    var form = host.querySelector('[data-algo-input]');
+    var status = host.querySelector('[data-algo-status]');
+    var stageHost = host.querySelector('[data-algo-stage]');
+    // 工厂可挂载状态原语，或直接按帧渲染主画布。
+    var stage = factory.createStage ? factory.createStage(stageHost, ctx) : null;
+    var aux = ctx.primitives.createAuxStatePanel(host.querySelector('[data-algo-aux]'));
+    var pseudo = ctx.primitives.createPseudoCodePanel(host.querySelector('[data-algo-code]'));
+    var player = ctx.createTimelinePlayer({
+      onFrame: function (frame) {
+        if (stage) stage.render(frame.stageState);
+        else if (factory.renderStage) factory.renderStage(stageHost, frame.stageState, frame, ctx);
+        aux.render(frame.auxState || {});
+        pseudo.highlight(frame.activePseudoLines, frame.explanation, frame.tone);
+      }
+    });
+
+    function build(input) {
+      try {
+        var tape = factory.buildFrames(deepClone(input), { submode: submode, maxSteps: 2000 });
+        if (!tape || !Array.isArray(tape.frames) || !tape.frames.length) throw new Error('未生成可回放的帧');
+        stageHost.hidden = false;
+        pseudo.setLines(tape.pseudoCode || []);
+        player.loadTape(tape);
+        status.textContent = tape.truncated ? '达到步骤上限，已截断演示。' : '';
+        if (player.getState().playMode === 'auto') player.play();
+      } catch (error) {
+        player.pause();
+        status.textContent = '无法加载演示：' + error.message;
+      }
+    }
+
+    function presets() {
+      return (topic.presets || []).filter(function (preset) {
+        return !preset.submode || preset.submode === submode;
+      });
+    }
+
+    function applyPreset(id) {
+      var selected = presets().find(function (preset) { return preset.id === id; });
+      if (!selected) return;
+      currentPreset = selected;
+      presetSelect.value = id;
+      fields.forEach(function (field) {
+        var value = selected.input[field.key];
+        var control = fieldControls.get(field.key);
+        if (!control) return;
+        if (field.format) value = field.format(value, selected.input);
+        else if (field.type === 'knapsack' && value && Array.isArray(value.weights) && Array.isArray(value.values)) {
+          value = JSON.stringify(value.weights.map(function (weight, index) { return [weight, value.values[index]]; }));
+        } else if (value && typeof value === 'object') value = JSON.stringify(value);
+        control.value = value == null ? '' : value;
+      });
+      build(selected.input);
+    }
+
+    function setSubmode(mode) {
+      submode = mode;
+      renderFields();
+      var available = presets();
+      presetSelect.innerHTML = available.map(function (preset) {
+        return '<option value="' + escapeHtml(preset.id) + '">' + escapeHtml(preset.label) + '</option>';
+      }).join('');
+      presetSelect.disabled = !available.length;
+      if (available.length) applyPreset(available[0].id);
+      else {
+        currentPreset = null;
+        player.loadTape(null);
+        pseudo.setLines([]);
+        pseudo.highlight([], '');
+        aux.render({});
+        stageHost.hidden = true;
+        status.textContent = '当前模式暂无预设。';
+      }
+    }
+
+    function onPresetChange() { applyPreset(presetSelect.value); }
+
+    function onSubmit(event) {
+      event.preventDefault();
+      var input = Object.assign({}, currentPreset && currentPreset.input);
+      for (var field of fields) {
+        var control = fieldControls.get(field.key);
+        if (!control) continue;
+        var raw = control.value;
+        var parser = ctx.validator[fieldParsers[field.type]];
+        var result = { ok: true, data: raw };
+        var options = Object.assign({}, field, field.options);
+        if (field.type === 'knapsack') {
+          var capacity = fieldControls.get(field.capacityKey || 'capacity');
+          result = parser(raw, capacity ? capacity.value : input[field.key]?.capacity ?? input.capacity, options);
+        } else if (parser) {
+          result = parser(raw, options);
+        } else if (field.type === 'number') {
+          var number = Number(raw);
+          result = raw.trim() && Number.isFinite(number) &&
+            (options.minVal === undefined || number >= options.minVal) &&
+            (options.maxVal === undefined || number <= options.maxVal) ?
+            { ok: true, data: number } : { ok: false, message: '请输入范围内的有效数字。' };
+        }
+        if (!result.ok) {
+          status.textContent = field.label + '：' + result.message;
+          control.focus();
+          return;
+        }
+        input[field.key] = result.data;
+      }
+      build(input);
+    }
+
+    function renderFields() {
+      fieldControls.clear();
+      form.replaceChildren();
+      fields.forEach(function (field) {
+        if (field.submodes && !field.submodes.includes(submode)) return;
+        if (inputSpec.mode === 'preset-with-params' && !['number', 'select'].includes(field.type)) return;
+        var label = document.createElement('label');
+        label.textContent = field.label + ' ';
+        var control = document.createElement(field.type === 'select' ? 'select' :
+          (['matrix', 'graph', 'knapsack'].includes(field.type) ? 'textarea' : 'input'));
+        if (field.type === 'select') {
+          (field.choices || []).forEach(function (choice) {
+            var option = document.createElement('option');
+            option.value = choice.value === undefined ? choice : choice.value;
+            option.textContent = choice.label === undefined ? choice : choice.label;
+            control.appendChild(option);
+          });
+        } else {
+          control.placeholder = field.placeholder || '';
+        }
+        if (field.hint) control.title = field.hint;
+        label.appendChild(control);
+        form.appendChild(label);
+        fieldControls.set(field.key, control);
+      });
+      if (fieldControls.size) {
+        var submit = document.createElement('button');
+        submit.className = 'btn btn-sm';
+        submit.type = 'submit';
+        submit.textContent = '加载输入';
+        form.appendChild(submit);
+      }
+    }
+    presetSelect.addEventListener('change', onPresetChange);
+    form.addEventListener('submit', onSubmit);
+    setSubmode(submode);
+
+    return {
+      setSubmode: setSubmode,
+      applyPreset: applyPreset,
+      destroy: function () {
+        presetSelect.removeEventListener('change', onPresetChange);
+        form.removeEventListener('submit', onSubmit);
+        player.destroy();
+        if (stage) stage.destroy();
+        aux.destroy();
+        pseudo.destroy();
+        host.replaceChildren();
+      }
+    };
   }
 
   var api = {
@@ -597,16 +848,42 @@
     setSpeed: saveSpeedPreference,
     getPlayMode: getPlayMode,
     setPlayMode: setPlayMode,
-    stepPrev: stepPrev,
-    stepNext: stepNext,
+    setActiveController: setActiveController,
+    releaseActiveController: releaseActiveController,
+    controllerStateChanged: function (controller) {
+      if (activeController === controller) notifyRunnerState();
+    },
+    play: function () { if (activeController) activeController.play(); },
+    pause: function () { if (activeController) activeController.pause(); },
+    reset: function () { if (activeController) activeController.reset(); },
+    stepPrev: function () { return activeController ? activeController.stepPrev() : false; },
+    stepNext: function () { return activeController ? activeController.stepNext() : false; },
+    seekTo: function (index) { return activeController ? activeController.seekTo(index) : false; },
     getRunnerState: getRunnerState,
     onRunnerStateChange: onRunnerStateChange,
     getTheme: getTheme,
     setTheme: setTheme,
     initPreferences: initPreferences,
     createSvgEl: createSvgEl,
-    navigateToTopic: function () {},
-    navigateToOverview: function () {}
+    registerTopicIndex: registerTopicIndex,
+    getTopicIndex: function () { return Array.from(topicIndex.values()); },
+    getTopicIndexEntry: getTopicIndexEntry,
+    registerBundle: function (manifest) { return api.loader.registerBundle(manifest); },
+    registerRoadmap: function (stages, nodes) { api.roadmap.register(stages, nodes); },
+    registerComparisonMatrix: function (matrix) { matrices.set(matrix.id, matrix); },
+    getComparisonMatrices: function () { return Array.from(matrices.values()); },
+    getComparisonMatrixById: function (id) { return matrices.get(id) || null; },
+    registerAlgoVisualizer: registerAlgoVisualizer,
+    getAlgoVisualizer: function (id) { return algoVisualizers.get(id) || null; },
+    navigateToTopic: function (id, submode) {
+      if (id === 'circular-queue') { id = 'queue'; submode = 'circular'; }
+      global.location.hash = '#topic/' + encodeURIComponent(id) +
+        (submode ? '?mode=' + encodeURIComponent(submode) : '');
+    },
+    navigateToOverview: function (id) {
+      global.location.hash = '#overview' + (id ? '?domain=' + encodeURIComponent(id) : '');
+    },
+    navigateToRoadmap: function () { global.location.hash = '#roadmap'; }
   };
 
   // 注册首期领域：数据结构

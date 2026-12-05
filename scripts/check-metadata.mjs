@@ -7,6 +7,13 @@ const legacyIds = [
 export const topicCodes = Array.from({ length: 55 }, (_, i) => `T${String(i + 1).padStart(2, '0')}`);
 export const languages = ['cpp', 'python'];
 const matrixIds = ['ds-overview', 'sorting-family', 'shortest-path', 'knapsack-family', 'balanced-bst'];
+const expectedBundleIds = [
+  'basic-ds-linear', 'basic-ds-str-hash', 'basic-ds-tree-graph',
+  'basic-algo-foundations', 'basic-algo-sorting', 'basic-algo-linear-tech', 'basic-algo-graph',
+  'adv-ds-heap-mono', 'adv-ds-dsu-trie', 'adv-ds-range-tree', 'adv-ds-balanced-bst',
+  'adv-algo-dp-core', 'adv-algo-dp-complex', 'adv-algo-str-graph',
+];
+const milestones = ['M0.3', 'M1', 'M2', 'M3', 'M4'];
 const levels = ['good', 'ok', 'warn', 'bad'];
 const kinds = ['ds', 'algo'];
 const policies = ['stdlib', 'template-only'];
@@ -61,6 +68,7 @@ function checkRegistry(data, topicIds, strict, errors) {
 
   const indexById = new Map(data.topicIndex.filter(Boolean).map((entry) => [entry.id, entry]));
   const bundleIds = checkUnique(data.bundles, 'bundleId', 'Bundle 清单', errors);
+  requireSet(bundleIds, expectedBundleIds, 'Bundle 清单', errors);
   checkUnique(data.bundles, 'scriptPath', 'Bundle 清单', errors);
   const owners = new Map();
   for (const bundle of data.bundles.filter(Boolean)) {
@@ -76,11 +84,23 @@ function checkRegistry(data, topicIds, strict, errors) {
   }
 
   const loaded = new Set(data.loadedBundles);
+  const domainIds = new Set(data.domains.map((domain) => domain.id));
   for (const entry of indexById.values()) {
     if (!textFields(entry, ['domainId', 'category', 'name', 'enName', 'badge', 'summary'])
       || !kinds.includes(entry.kind) || !policies.includes(entry.codePolicy)
-      || !['L1', 'L2', 'L3'].includes(entry.difficulty) || !textList(entry.aliases)) {
+      || !['L1', 'L2', 'L3'].includes(entry.difficulty) || !textList(entry.aliases) || !milestones.includes(entry.milestone)
+      || !domainIds.has(entry.domainId) || (entry.kind === 'algo' && typeof entry.hasCustomInput !== 'boolean')) {
       errors.push(`索引 ${entry.id ?? entry.code} 的基础字段不符合 TopicIndexEntry 契约`);
+    }
+    if (entry.submodes !== undefined) {
+      if (!Array.isArray(entry.submodes) || !entry.submodes.length) errors.push(`索引 ${entry.id} 的子模式必须为非空数组`);
+      else {
+        checkUnique(entry.submodes, 'key', `索引 ${entry.id} 的子模式`, errors);
+        if (!entry.submodes.every((mode) => nonBlank(mode?.label) &&
+          (mode.difficulty === undefined || ['L1', 'L2', 'L3'].includes(mode.difficulty)))) {
+          errors.push(`索引 ${entry.id} 的子模式缺少有效标签或难度`);
+        }
+      }
     }
     if (!bundleIds.has(entry.bundleId) || owners.get(entry.id) !== entry.bundleId) {
       errors.push(`索引 ${entry.id} 与 Bundle 清单的归属不一致（${entry.bundleId ?? '未声明'}）`);
@@ -89,11 +109,21 @@ function checkRegistry(data, topicIds, strict, errors) {
       errors.push(`已加载的 Bundle ${entry.bundleId} 未注册专题 ${entry.id}`);
     }
   }
+  if (data.legacyFiles?.length && !strict) {
+    for (const id of legacyIds) {
+      const index = indexById.get(id === 'circular-queue' ? 'queue' : id);
+      if (!loaded.has(index?.bundleId) && !data.legacyTopicIds?.has(id)) {
+        errors.push(`过渡期存量详情缺失 ${id}`);
+      }
+    }
+  }
   for (const topic of data.topics.filter(Boolean)) {
-    const index = indexById.get(topic.id);
+    const index = indexById.get(topic.id === 'circular-queue' && !strict ? 'queue' : topic.id);
+    const legacy = !strict && data.legacyTopicIds?.has(topic.id) && legacyIds.includes(topic.id)
+      && topic.domainId === 'data-structures' && !loaded.has(index?.bundleId);
     if (!index) errors.push(`详情 ${topic.id} 缺少专题索引`);
-    else {
-      const mismatches = ['code', 'bundleId', 'kind', 'codePolicy'].filter((field) => topic[field] !== index[field]);
+    else if (!legacy) {
+      const mismatches = ['code', 'domainId', 'bundleId', 'kind', 'codePolicy'].filter((field) => topic[field] !== index[field]);
       if (mismatches.length) errors.push(`详情 ${topic.id} 的 ${mismatches.join('、')} 与索引不一致`);
     }
   }
@@ -168,7 +198,7 @@ function checkTopic(topic, errors) {
 
 function checkMatrices(data, strict, errors) {
   const ids = checkUnique(data.comparisonMatrices, 'id', '对比矩阵', errors);
-  if (strict) requireSet(ids, matrixIds, '对比矩阵', errors);
+  if (strict || data.hasManifest) requireSet(ids, matrixIds, '对比矩阵', errors);
   const topics = new Map([...data.topics, ...data.topicIndex].filter(Boolean).map((topic) => [topic.id, topic]));
   for (const matrix of data.comparisonMatrices.filter(Boolean)) {
     const label = `矩阵 ${matrix.id}`;

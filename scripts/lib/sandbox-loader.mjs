@@ -5,6 +5,7 @@ import { createContext, runInContext } from 'node:vm';
 
 const projectRoot = fileURLToPath(new URL('../../', import.meta.url));
 const manifestPath = 'src/js/registry/bundles-manifest.js';
+const legacyDetails = ['data-linear.js', 'data-nonlinear.js'].map((file) => `src/js/modules/data-structures/${file}`);
 const coreScripts = ['loader.js', 'timeline-player.js', 'roadmap-progress.js', 'validator.js'];
 const primitiveScripts = [
   'array-bar-view.js', 'matrix-table-view.js', 'tree-svg-view.js', 'graph-svg-view.js',
@@ -140,9 +141,6 @@ export function loadSandbox(root = projectRoot) {
     for (const file of registryScripts) loadIfPresent(`src/js/registry/${file}`);
     load(manifestPath);
     loadIfPresent('src/js/core/router-ui.js');
-  } else {
-    load('src/js/modules/data-structures/data-linear.js');
-    load('src/js/modules/data-structures/data-nonlinear.js');
   }
 
   const bundles = registeredBundles.length ? registeredBundles : valuesOf(CSLab.bundles);
@@ -162,6 +160,25 @@ export function loadSandbox(root = projectRoot) {
       }
     } else {
       missingBundles.push(bundleId);
+    }
+  }
+
+  const legacyFiles = legacyDetails.filter((relativePath) => isFile(path.resolve(root, relativePath)));
+  const legacyTopicIds = new Set();
+  if (legacyFiles.length) {
+    const registerTopic = CSLab.registerTopic;
+    const loaded = new Set(loadedBundles);
+    CSLab.registerTopic = function (topic) {
+      const bundleId = CSLab.getTopicIndexEntry?.(topic?.id)?.bundleId;
+      // Bundle 一旦加载，其详情必须由该 Bundle 提供，避免旧文件掩盖遗漏。
+      if (loaded.has(bundleId)) return;
+      registerTopic.call(this, topic);
+      legacyTopicIds.add(topic?.id);
+    };
+    try {
+      for (const file of legacyFiles) load(file);
+    } finally {
+      CSLab.registerTopic = registerTopic;
     }
   }
 
@@ -201,7 +218,7 @@ export function loadSandbox(root = projectRoot) {
     roadmap: CSLab.roadmap ?? null,
     comparisonMatrices: registeredMatrices.length ? registeredMatrices : valuesOf(CSLab.comparisonMatrices),
     bundles, algoBuilders, algoVisualizers, visualizers,
-    hasManifest, loadedScripts, loadedBundles, missingBundles, bundleErrors,
+    hasManifest, legacyFiles, legacyTopicIds, loadedScripts, loadedBundles, missingBundles, bundleErrors,
   };
 }
 
