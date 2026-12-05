@@ -129,6 +129,161 @@ if __name__ == "__main__":
     },
 
     {
+      ...CSLab.getTopicIndexEntry('binary-tree'),
+      memoryModel: '链式节点保存值、left 和 right 两个子指针，空指针表示缺失孩子。顺序存储将根放在下标 1，节点 i 的左右孩子放在 2i 与 2i+1。完全二叉树占满 1..n，稀疏树对应的数组会留下空洞。',
+      complexity: {
+        access: { text: '数组 O(1) / 链式沿路径 O(h)', level: 'ok' },
+        search: { text: '无序树查值 O(n)', level: 'warn' },
+        insert: { text: '已定位父节点 O(1)', level: 'good' },
+        delete: { text: '释放子树 O(k)', level: 'ok' },
+        space: { text: '链式 O(n) / 顺序 O(最大下标)', level: 'ok' },
+        note: 'h 是树高，k 是待删除子树的大小。完整遍历需 O(n) 时间。DFS 的调用栈或显式栈为 O(h)，BFS 队列为 O(最大层宽)。'
+      },
+      cpp: {
+        noStdlibNotice: 'C++ STL 无直接开箱可用的普通二叉树封装。',
+        underlyingHeaders: ['<vector>', '<queue>', '<utility>', '<cassert>'],
+        templateCode:
+`#include <cassert>
+#include <queue>
+#include <utility>
+#include <vector>
+
+struct Node {
+    int value;
+    const Node* left = nullptr;
+    const Node* right = nullptr;
+};
+
+enum Order { PRE, IN, POST };
+
+void recursive(const Node* node, Order order, std::vector<int>& out) {
+    if (!node) return;
+    if (order == PRE) out.push_back(node->value);
+    recursive(node->left, order, out);
+    if (order == IN) out.push_back(node->value);
+    recursive(node->right, order, out);
+    if (order == POST) out.push_back(node->value);
+}
+
+std::vector<int> iterative(const Node* root, Order order) {
+    // phase 0/1/2 对应处理两个孩子之前、之间和之后。
+    std::vector<std::pair<const Node*, int>> stack{{root, 0}};
+    std::vector<int> out;
+    while (!stack.empty()) {
+        auto [node, phase] = stack.back();
+        stack.pop_back();
+        if (!node) continue;
+        if (phase == order) out.push_back(node->value);
+        if (phase < 2) {
+            stack.emplace_back(node, phase + 1);
+            stack.emplace_back(phase == 0 ? node->left : node->right, 0);
+        }
+    }
+    return out;
+}
+
+std::vector<int> level_order(const Node* root) {
+    std::queue<const Node*> queue;
+    std::vector<int> out;
+    if (root) queue.push(root);
+    while (!queue.empty()) {
+        const Node* node = queue.front();
+        queue.pop();
+        out.push_back(node->value);
+        if (node->left) queue.push(node->left);
+        if (node->right) queue.push(node->right);
+    }
+    return out;
+}
+
+int main() {
+    const Node left{8}, right{2}, root{5, &left, &right};
+    bool same = true;
+    for (Order order : {PRE, IN, POST}) {
+        std::vector<int> out;
+        recursive(&root, order, out);
+        same = same && out == iterative(&root, order);
+    }
+    assert(same);
+    assert((iterative(&root, IN) == std::vector<int>{8, 5, 2}));
+    assert((level_order(&root) == std::vector<int>{5, 8, 2}));
+    return 0;
+}`,
+        tips: ['链式实现里先判空再解引用。当前示例使用局部节点，须保证它们比指针的使用时间更长。', '从 1 开始的顺序表保留 0 号槽。根从 0 开始时，孩子公式应改为 2i+1、2i+2。']
+      },
+      python: {
+        noStdlibNotice: 'Python 标准库无直接开箱可用的普通二叉树封装。',
+        underlyingHeaders: ['dataclasses.dataclass', 'collections.deque', 'list'],
+        templateCode:
+`from collections import deque
+from dataclasses import dataclass
+from typing import Optional
+
+@dataclass
+class Node:
+    value: int
+    left: Optional["Node"] = None
+    right: Optional["Node"] = None
+
+def recursive(root: Optional[Node], order: int) -> list[int]:
+    out = []
+    def walk(node: Optional[Node]) -> None:
+        if node is None:
+            return
+        if order == 0:
+            out.append(node.value)
+        walk(node.left)
+        if order == 1:
+            out.append(node.value)
+        walk(node.right)
+        if order == 2:
+            out.append(node.value)
+    walk(root)
+    return out
+
+def iterative(root: Optional[Node], order: int) -> list[int]:
+    out, stack = [], [(root, 0)]
+    while stack:
+        node, phase = stack.pop()
+        if node is None:
+            continue
+        if phase == order:
+            out.append(node.value)
+        if phase < 2:
+            # 先压回当前帧，再压入孩子，孩子会先处理。
+            stack.append((node, phase + 1))
+            stack.append((node.left if phase == 0 else node.right, 0))
+    return out
+
+def level_order(root: Optional[Node]) -> list[int]:
+    out = []
+    queue = deque([root] if root else [])
+    while queue:
+        node = queue.popleft()
+        out.append(node.value)
+        if node.left:
+            queue.append(node.left)
+        if node.right:
+            queue.append(node.right)
+    return out
+
+if __name__ == "__main__":
+    root = Node(5, Node(8), Node(2))
+    assert all(recursive(root, order) == iterative(root, order) for order in range(3))
+    assert recursive(root, 2) == [8, 2, 5]
+    assert level_order(root) == [5, 8, 2]`,
+        tips: ['深度很大的树可能超过 Python 递归限制，可改用显式栈。', '层序遍历用 deque.popleft()，逐层取出队头节点。']
+      },
+      scenarios: [
+        { title: '表达式求值', tag: '编译原理', why: '二元运算天然有左、右两个操作数，后序遍历先得到操作数。', example: '计算 (2 + 3) × 4 时先求左子树，再执行乘法。' },
+        { title: '二叉堆的数组布局', tag: '优先队列', why: '完全二叉树可以连续占满下标，并通过公式直接定位父子节点。', example: '任务调度的最小堆进行下沉时访问 2i 与 2i+1。' },
+        { title: '二分类规则推理', tag: '机器学习', why: '每个内部节点根据条件选择一个分支，叶子给出决策结果。', example: '根据阈值依次判断多个指标的二叉决策树。' }
+      ],
+      keyTakeaway: '前中后序由访问根的位置决定，层序靠队列，完全二叉树可用连续数组表示。',
+      pitfalls: ['普通二叉树的中序结果没有排序保证。', '只有右孩子时必须保留左侧空槽，否则顺序下标映射会错位。', '显式栈后进先出，处理孩子前要先保存当前节点的返回阶段。']
+    },
+
+    {
       ...CSLab.getTopicIndexEntry('bst'),
       id: 'bst',
       code: 'T11',
@@ -324,123 +479,124 @@ if __name__ == "__main__":
       kind: 'ds',
       codePolicy: 'template-only',
       bundleId: 'basic-ds-tree-graph',
-      pendingSubmodes: ['forward-star'],
-      memoryModel: '工程中最主流有两种存储形式：1) 邻接表（Adjacency List）：为每个顶点维护一个邻居列表，空间 O(V + E)，极其适合边数远少于顶点数平方的稀疏图（如社交网络）；2) 邻接矩阵（Adjacency Matrix）：使用 V×V 二维数组 matrix[u][v] 记录边或权重，空间 O(V^2)，查询“两点间有没有边”只需 O(1)，适合稠密图或点数较少（如 V <= 1000）场景。',
+      memoryModel: '邻接表按源点存放邻居与权重，适合按点枚举出边。邻接矩阵用 V×V 数组直接查询一对顶点，空格表示无边，可存权重 0。链式前向星用 head[u] 定位第一条出边，沿 nxt[e] 遍历，to[e]、w[e] 分别存终点和权重。无向图对每条边保存两个方向的记录。',
       complexity: {
-        access: { text: '判边 矩阵O(1)/表O(deg)', level: 'ok' },
-        search: { text: 'BFS/DFS O(V+E)', level: 'ok' },
-        insert: { text: '加边 O(1)', level: 'good' },
-        delete: { text: '删边 O(deg) 或 O(1)', level: 'ok' },
-        space: { text: '表 O(V+E) / 矩阵 O(V²)', level: 'ok' },
-        note: 'BFS 借助队列实现，常求无权图最短路；DFS 借助栈/递归实现，常查连通块与拓扑/环。'
+        access: { text: '判边 矩阵 O(1) / 表和前向星 O(deg)', level: 'ok' },
+        search: { text: '遍历 O(V+E) / 矩阵 O(V²)', level: 'ok' },
+        insert: { text: '已知合法弧 O(1) 均摊', level: 'good' },
+        delete: { text: '矩阵 O(1) / 查链 O(deg)', level: 'ok' },
+        space: { text: '表或前向星 O(V+E) / 矩阵 O(V²)', level: 'ok' },
+        note: '复杂度分别针对独立实现。实验的增删操作从同一边集重建三种存储视图，便于核对结果。'
       },
       cpp: {
-        noStdlibNotice: 'C++ STL 没有直接可用的通用图结构封装。',
-        underlyingHeaders: ['<cassert>', '<sstream>', '<iostream>', '<vector>'],
+        noStdlibNotice: 'C++ STL 无通用图结构封装，可用 vector 与 optional 组织底层存储。',
+        underlyingHeaders: ['<vector>', '<optional>', '<utility>', '<cassert>'],
         templateCode:
 `#include <cassert>
-#include <sstream>
-#include <iostream>
+#include <optional>
+#include <utility>
 #include <vector>
 
-class Graph {
-    int n_;
-    bool directed_;
-    std::vector<std::vector<int>> adj_;
-    std::vector<std::vector<int>> mat_;
+struct Graph {
+    bool directed;
+    std::vector<std::vector<std::optional<int>>> matrix;
+    std::vector<std::vector<std::pair<int, int>>> adj;
+    std::vector<int> head, to, nxt, w;
 
-    void dfsHelper(int u, std::vector<bool>& vis) const {
-        vis[u] = true;
-        std::cout << u << " ";
-        for (int v : adj_[u]) {
-            if (!vis[v]) dfsHelper(v, vis);
-        }
+    Graph(int vertices, bool directed)
+        : directed(directed),
+          matrix(vertices, std::vector<std::optional<int>>(vertices)),
+          adj(vertices), head(vertices, -1) {}
+
+    bool add_edge(int u, int v, int weight = 1) {
+        const int n = static_cast<int>(head.size());
+        if (u < 0 || u >= n || v < 0 || v >= n || u == v || matrix[u][v].has_value()) return false;
+        add_arc(u, v, weight);
+        if (!directed) add_arc(v, u, weight);
+        return true;
     }
 
-public:
-    Graph(int n, bool directed = false)
-        : n_(n), directed_(directed), adj_(n), mat_(n, std::vector<int>(n, 0)) {}
-
-    void addEdge(int u, int v) {
-        adj_[u].push_back(v);
-        mat_[u][v] = 1;
-        if (!directed_) {
-            adj_[v].push_back(u);
-            mat_[v][u] = 1;
-        }
+    std::vector<std::pair<int, int>> star_neighbors(int u) const {
+        std::vector<std::pair<int, int>> result;
+        for (int e = head[u]; e != -1; e = nxt[e]) result.emplace_back(to[e], w[e]);
+        return result;
     }
 
-    void dfs(int start) const {
-        std::vector<bool> vis(n_, false);
-        dfsHelper(start, vis);
+private:
+    void add_arc(int u, int v, int weight) {
+        matrix[u][v] = weight;
+        adj[u].emplace_back(v, weight);
+        // 新弧作为链头，nxt 保存添加前的链头下标。
+        to.push_back(v);
+        w.push_back(weight);
+        nxt.push_back(head[u]);
+        head[u] = static_cast<int>(to.size()) - 1;
     }
 };
 
 int main() {
-    Graph graph(4);
-    graph.addEdge(0, 1);
-    graph.addEdge(0, 2);
-    graph.addEdge(1, 3);
-
-    std::ostringstream order;
-    auto* previous = std::cout.rdbuf(order.rdbuf());
-    graph.dfs(0);
-    std::cout.rdbuf(previous);
-    assert(order.str() == "0 1 3 2 ");
+    Graph graph(4, false);
+    graph.add_edge(0, 1, 0);
+    graph.add_edge(0, 2, -3);
+    assert(graph.matrix[1][0] == 0 && !graph.matrix[0][3].has_value());
+    assert((graph.adj[0] == std::vector<std::pair<int, int>>{{1, 0}, {2, -3}}));
+    assert((graph.star_neighbors(0) == std::vector<std::pair<int, int>>{{2, -3}, {1, 0}} &&
+            graph.star_neighbors(3).empty()));
     return 0;
 }`,
-        tips: [
-          '图可能带环！执行 BFS 或 DFS 时如果不维护 visited 访问数组，程序必将无限死循环。',
-          '在 BFS 中务必在“元素入队（push）”那一刻立刻设 vis[v] = true，如果拖到出队（pop）再标记，同一个节点会被多个邻居重复塞入队列导致指数级爆炸。'
-        ]
+        tips: ['空矩阵格用 std::nullopt，权重 0 仍表示一条边。', '前向星头插后，同一顶点的出边按逆插入顺序遍历。']
       },
       python: {
-        noStdlibNotice: 'Python 标准库没有直接可用的通用图结构封装。',
-        underlyingHeaders: ['dict', 'list', 'set'],
+        noStdlibNotice: 'Python 标准库无通用图结构封装，可用 list 构造三种存储。',
+        underlyingHeaders: ['list', 'typing.Optional'],
         templateCode:
-`class Graph:
-    def __init__(self, directed: bool = False) -> None:
+`from typing import Optional
+
+class Graph:
+    def __init__(self, n: int, directed: bool) -> None:
         self.directed = directed
-        self.adj = {}
+        self.matrix: list[list[Optional[int]]] = [[None] * n for _ in range(n)]
+        self.adj: list[list[tuple[int, int]]] = [[] for _ in range(n)]
+        self.head = [-1] * n
+        self.to: list[int] = []
+        self.nxt: list[int] = []
+        self.w: list[int] = []
 
-    def add_vertex(self, v: str) -> None:
-        if v not in self.adj:
-            self.adj[v] = []
+    def add_edge(self, u: int, v: int, weight: int = 1) -> bool:
+        n = len(self.head)
+        if not (0 <= u < n and 0 <= v < n) or u == v or self.matrix[u][v] is not None:
+            return False
+        self._add_arc(u, v, weight)
+        if not self.directed:
+            self._add_arc(v, u, weight)
+        return True
 
-    def add_edge(self, u: str, v: str) -> None:
-        self.add_vertex(u)
-        self.add_vertex(v)
-        if v not in self.adj[u]:
-            self.adj[u].append(v)
-        if not self.directed and u not in self.adj[v]:
-            self.adj[v].append(u)
+    def _add_arc(self, u: int, v: int, weight: int) -> None:
+        self.matrix[u][v] = weight
+        self.adj[u].append((v, weight))
+        self.to.append(v)
+        self.nxt.append(self.head[u])
+        self.w.append(weight)
+        self.head[u] = len(self.to) - 1
 
-    def dfs(self, start: str) -> list:
-        visited, order = set(), []
-        def _visit(u: str) -> None:
-            visited.add(u)
-            order.append(u)
-            for nxt in self.adj.get(u, []):
-                if nxt not in visited:
-                    _visit(nxt)
-        _visit(start)
-        return order
+    def star_neighbors(self, u: int) -> list[tuple[int, int]]:
+        result = []
+        edge = self.head[u]
+        # -1 为链尾，必须先判断，避免访问 Python 的负下标。
+        while edge != -1:
+            result.append((self.to[edge], self.w[edge]))
+            edge = self.nxt[edge]
+        return result
 
 if __name__ == "__main__":
-    graph = Graph(directed=True)
-    graph.add_edge("A", "B")
-    graph.add_edge("A", "C")
-    graph.add_edge("B", "D")
-    graph.add_edge("D", "A")  # 有环仍只访问每个顶点一次。
-    graph.add_vertex("E")
-
-    assert graph.dfs("A") == ["A", "B", "D", "C"]
-    assert graph.dfs("C") == ["C"]
-    assert graph.dfs("E") == ["E"]`,
-        tips: [
-          '表示邻接矩阵时小心 Python 浅拷贝陷阱：必须写 [[0] * n for _ in range(n)]，绝对不能写成 [[0] * n] * n（后者会让所有行共享同一列表！）。',
-          '现实工程中几乎全用邻接表（稀疏图省海量空间）；仅在点数极少（<500）或需要 Floyd-Warshall 全源最短路时才用邻接矩阵。'
-        ]
+    graph = Graph(4, directed=True)
+    graph.add_edge(0, 1, 0)
+    graph.add_edge(0, 2, -3)
+    assert graph.matrix[0][1] == 0 and graph.matrix[1][0] is None
+    assert graph.adj[0] == [(1, 0), (2, -3)]
+    assert graph.star_neighbors(0) == [(2, -3), (1, 0)] and graph.star_neighbors(3) == []`,
+        tips: ['为邻接矩阵逐行创建新列表，避免所有行共享同一个对象。', '无向边要加入两条方向相反的弧，带权时两弧使用相同权重。'],
+        ecosystemRef: { library: 'NetworkX', apiHint: 'Graph / DiGraph', note: '可用于工程中的图建模和算法分析。' }
       },
       scenarios: [
         { title: '高德/谷歌地图导航与城市路网', tag: '地理信息', why: '路口是顶点，道路是带权重（距离/拥堵）的有向边。', example: 'Dijkstra / A* 最短路径规划、物流配送调度。' },
@@ -448,10 +604,12 @@ if __name__ == "__main__":
         { title: '任务依赖与课程先修（拓扑排序）', tag: '工程构建', why: '有向无环图（DAG）精准描述“必须先做 A 才能做 B”的依赖顺序。', example: 'Webpack/Vite 模块打包依赖图、Airflow 任务调度。' },
         { title: '互联网网页链接与 PageRank 权重', tag: '搜索引擎', why: '网页通过超链接互相指向，构成万亿级有向巨图。', example: '网页爬虫遍历、推荐系统协同过滤二部图。' }
       ],
-      keyTakeaway: '点多边少用邻接表，点少边密用矩阵；BFS 靠队列找最近，DFS 靠栈探深浅；一定记得标记 visited！',
+      keyTakeaway: '矩阵直接判边，邻接表按顶点枚举，链式前向星以 head 定位出边并沿 nxt 串起同源弧。',
       pitfalls: [
-        '写 BFS 时把 visited.add(v) 写在了 pop 之后而非 push 之时，导致重复入队。',
-        'Python 建邻接矩阵写成 [[0] * n] * n，改一个点牵动整列一起变。'
+        '无向边在三种存储中对应两条弧，两条弧的权重应一致。',
+        '矩阵的无边标记应区别于权重 0。Python 还需为每一行创建独立列表。',
+        '遍历前向星要在访问数组之前判定边下标是否为 -1，Python 中 -1 本身也是合法数组下标。',
+        'BFS 在入队时标记顶点可以避免多个邻点重复将其入队。'
       ]
     }
   ].forEach(function (topic) {
@@ -1206,390 +1364,691 @@ if __name__ == "__main__":
     return { destroy: function () { runner.destroy(); } };
   });
 
-  // ==================== 13. 图 (Graph) ====================
-  CSLab.registerVisualizer('graph', function (host, helpers) {
-    var directed = false;
-    var vertices = [];
-    var edges = []; // [{ u, v }]
-    var repView = helpers.initialSubmode === 'adjacency-matrix' ? 'matrix' : 'list'; // 'list' | 'matrix'
-    var nodeStates = {}; // id -> 'active'|'found'|'warn'
-    var visitedOrder = [];
-    var auxLabel = '';
-    var auxItems = [];
-    var hoverNode = '';
-    var logState = { text: '', comp: '', tone: '' };
+  CSLab.registerVisualizer('binary-tree', function (host, helpers) {
+    const esc = helpers.escapeHtml;
+    const make = helpers.createSvgEl;
+    const limit = 15;
+    const orderNames = { pre: '前序', in: '中序', post: '后序', level: '层序' };
+    let state;
 
-    var PRESET_POS = [
-      { id: 'A', x: 100, y: 72 },
-      { id: 'B', x: 250, y: 50 },
-      { id: 'C', x: 110, y: 206 },
-      { id: 'D', x: 265, y: 175 },
-      { id: 'E', x: 395, y: 80 },
-      { id: 'F', x: 395, y: 215 },
-      { id: 'G', x: 46, y: 140 },
-      { id: 'H', x: 325, y: 120 }
-    ];
+    host.innerHTML = `
+      <div class="viz-toolbar">
+        <label>顺序下标 <input id="btIndex" class="input-sm" type="number" value="6" min="1" max="15" style="width:4.5rem"></label>
+        <label>节点值 <input id="btValue" class="input-sm" type="number" value="9" style="width:5rem"></label>
+        <button id="btInsert" class="btn btn-primary btn-sm" type="button">插入节点</button>
+        <button id="btDelete" class="btn btn-danger btn-sm" type="button">删除节点及子树</button>
+        <button id="btReset" class="btn btn-sm" type="button">重置</button>
+      </div>
+      <div class="viz-toolbar" id="btOrder">
+        <button data-order="pre" class="btn btn-sm" type="button">前序</button>
+        <button data-order="in" class="btn btn-sm" type="button">中序</button>
+        <button data-order="post" class="btn btn-sm" type="button">后序</button>
+        <button data-order="level" class="btn btn-sm" type="button">层序</button>
+      </div>
+      <div class="viz-stage">
+        <div class="viz-subpanel-title">逻辑二叉树（括号内为顺序下标）</div>
+        <div id="btTree" style="max-width:44rem;margin:auto"></div>
+        <div id="btTrace" class="seq-strip" hidden></div>
+        <div class="viz-subpanel-title">顺序数组：根为 1，孩子为 2i、2i+1</div>
+        <div id="btArrayInfo" class="seq-strip"></div>
+        <div id="btArray"></div>
+        <div class="viz-subpanel-title">链式节点表</div>
+        <div id="btPointers"></div>
+      </div>
+      <div class="viz-step-log" id="btLog" role="status"></div>`;
 
-    function initDefault() {
-      vertices = PRESET_POS.slice(0, 6).map(function (p) { return { id: p.id, x: p.x, y: p.y }; });
-      edges = [
-        { u: 'A', v: 'B' },
-        { u: 'A', v: 'C' },
-        { u: 'B', v: 'D' },
-        { u: 'B', v: 'E' },
-        { u: 'C', v: 'D' },
-        { u: 'D', v: 'F' },
-        { u: 'E', v: 'F' }
-      ];
-      nodeStates = {};
-      visitedOrder = [];
-      auxLabel = '';
-      auxItems = [];
-      hoverNode = '';
+    const at = (id) => host.querySelector('#bt' + id);
+    const svg = make('svg', { class: 'viz-svg viz-tree', role: 'img', 'aria-label': '逻辑二叉树' });
+    at('Tree').appendChild(svg);
+    const arrayView = helpers.primitives.createArrayBarView(at('Array'), { label: '顺序存储数组' });
+    const pointerView = helpers.primitives.createMatrixTableView(at('Pointers'), { label: '链式节点指针表' });
+
+    function initialState() {
+      return {
+        root: 'N1', nextId: 6,
+        nodes: {
+          N1: { value: 8, left: 'N2', right: 'N3' },
+          N2: { value: 3, left: 'N4', right: 'N5' },
+          N3: { value: 12, left: null, right: null },
+          N4: { value: 5, left: null, right: null },
+          N5: { value: 1, left: null, right: null }
+        },
+        selected: null, traces: [], message: '选择顺序下标插入节点，或播放任一遍历并对照辅助容器。'
+      };
     }
-    initDefault();
 
-    host.innerHTML = (
-      '<div class="viz-toolbar">' +
-        '<div class="viz-toolbar-group">' +
-          '<button id="grModeBtn" class="btn btn-sm" type="button">当前：无向图 (点击切换)</button>' +
-          '<button id="grAddVBtn" class="btn btn-sm" type="button">+ 添加顶点</button>' +
-          '<select id="grU" class="select-sm"></select>' +
-          '<span style="font-size:12px;color:var(--text-muted);">→</span>' +
-          '<select id="grV" class="select-sm"></select>' +
-          '<button id="grAddEBtn" class="btn btn-primary btn-sm" type="button">+ 添加边</button>' +
-        '</div>' +
-        '<div class="viz-divider"></div>' +
-        '<div class="viz-toolbar-group">' +
-          '<span style="font-size:12px;color:var(--text-muted);">起点</span>' +
-          '<select id="grStart" class="select-sm"></select>' +
-          '<button id="grBfsBtn" class="btn btn-accent btn-sm" type="button">BFS 广度优先</button>' +
-          '<button id="grDfsBtn" class="btn btn-accent btn-sm" type="button">DFS 深度优先</button>' +
-          '<button id="grResetBtn" class="btn btn-sm" type="button">重置</button>' +
-        '</div>' +
-      '</div>' +
-      '<div class="viz-stage" id="grStage"></div>' +
-      '<div class="viz-step-log" id="grLog"></div>'
-    );
+    function getSlots() {
+      const slots = [null];
+      function collect(id, i) {
+        if (id === null) return;
+        slots[i] = id;
+        collect(state.nodes[id].left, 2 * i);
+        collect(state.nodes[id].right, 2 * i + 1);
+      }
+      collect(state.root, 1);
+      return slots;
+    }
 
-    var stage = host.querySelector('#grStage');
-    var logEl = host.querySelector('#grLog');
-    var modeBtn = host.querySelector('#grModeBtn');
-    var selU = host.querySelector('#grU');
-    var selV = host.querySelector('#grV');
-    var selStart = host.querySelector('#grStart');
+    function point(index) {
+      const depth = Math.floor(Math.log2(index));
+      const width = 2 ** depth;
+      return { x: (index - width + 0.5) * 640 / width, y: 29 + 72 * depth };
+    }
 
-    function setLog(text, comp, tone) {
-      logState = { text: text || '', comp: comp || '', tone: tone || '' };
-      makeStepBar(logEl, logState.text, logState.comp, logState.tone);
+    function nodeState(id) {
+      if (!id) return 'muted';
+      if (state.selected === id || state.traces[0]?.current === id) return 'active';
+      if (state.traces[1]?.current === id) return 'compare';
+      if (state.traces.some((trace) => trace.order.includes(id))) return 'found';
+      return 'default';
+    }
+
+    function renderTree(slots) {
+      const depth = Math.floor(Math.log2(Math.max(1, slots.length - 1)));
+      svg.setAttribute('viewBox', '0 0 640 ' + (70 + 72 * depth));
+      const edges = make('g', { class: 'viz-edges' });
+      const nodes = make('g', { class: 'viz-nodes' });
+      slots.forEach((id, index) => {
+        if (!id) return;
+        const pos = point(index);
+        if (index > 1) {
+          const parent = point(Math.floor(index / 2));
+          edges.appendChild(make('line', { x1: parent.x, y1: parent.y, x2: pos.x, y2: pos.y }));
+        }
+        const role = nodeState(id);
+        const visualState = { compare: 'group-b', found: 'highlight' }[role] || role;
+        const group = make('g', {
+          class: 'viz-tree-node', 'data-index': index, 'data-state': visualState,
+          transform: 'translate(' + pos.x + ' ' + pos.y + ')'
+        });
+        const title = make('title');
+        title.textContent = id + '，值 ' + state.nodes[id].value + '，下标 ' + index;
+        const value = make('text', { y: 4 });
+        value.textContent = state.nodes[id].value;
+        const label = make('text', { y: 34, class: 'viz-svg-detail' });
+        label.textContent = '[' + index + ']';
+        group.append(title, make('circle', { r: 18 }), value, label);
+        nodes.appendChild(group);
+      });
+      if (!state.root) {
+        const empty = make('text', { x: 320, y: 36 });
+        empty.textContent = '空树';
+        nodes.appendChild(empty);
+      }
+      svg.replaceChildren(edges, nodes);
+    }
+
+    function render() {
+      const slots = getSlots();
+      const rows = Object.entries(state.nodes);
+      const gap = slots.length - 1 - rows.length;
+      renderTree(slots);
+      at('ArrayInfo').textContent = !state.root ? '空树' :
+        (gap ? '顺序数组含 ' + gap + ' 个空槽。' : '完全二叉树连续占用 1..' + rows.length + '。');
+      arrayView.render({ items: Array.from({ length: slots.length - 1 }, (_, index) => {
+        const id = slots[index + 1];
+        return { value: id ? state.nodes[id].value : '空', indexLabel: index + 1, state: nodeState(id) };
+      }) });
+      pointerView.render({
+        colHeaders: ['值', 'left', 'right'],
+        rowHeaders: rows.map(([id]) => id),
+        cells: rows.map(([id, node]) => {
+          const mark = { active: 'active', compare: 'source', found: 'updated' }[nodeState(id)];
+          return [node.value, node.left ?? 'null', node.right ?? 'null'].map((value) => ({ text: value, state: mark }));
+        })
+      });
+
+      at('Trace').hidden = !state.traces.length;
+      const values = (ids) => ids.map((id) => state.nodes[id].value + ' (' + id + ')').join(' → ') || '空';
+      at('Trace').innerHTML = state.traces.map((trace) => '<div><strong style="color:var(--viz-' +
+        (trace.label === '显式栈' ? 'compare' : 'active') + ')">' + esc(trace.label) + '</strong> · ' +
+        esc(trace.action) + '<br>容器：' + esc(trace.container.join(' → ') || '空') + '<br>访问顺序：' + esc(values(trace.order)) + '</div>').join('');
+      makeStepBar(at('Log'), state.message, state.complexity, state.tone);
+    }
+
+    state = initialState();
+    const runner = helpers.createRunner({
+      capture: () => state,
+      restore: (frame) => { state = frame; render(); }
+    });
+
+    function report(message, complexity, tone) {
+      Object.assign(state, { message: message, complexity: complexity, tone: tone });
+      render();
+    }
+
+    function readIndex() {
+      const i = at('Index').valueAsNumber;
+      if (Number.isInteger(i) && i >= 1 && i <= limit) return i;
+      report('顺序下标越界，请输入 1 至 ' + limit + ' 的整数。', '输入校验', 'danger');
+      return null;
+    }
+
+    function linkAt(slots, index, id) {
+      if (index === 1) state.root = id;
+      else state.nodes[slots[Math.floor(index / 2)]][index % 2 === 0 ? 'left' : 'right'] = id;
+    }
+
+    at('Insert').onclick = function () {
+      runner.start();
+      const i = readIndex();
+      if (i === null) return;
+      const value = at('Value').valueAsNumber;
+      const slots = getSlots();
+      if (!Number.isInteger(value) || Math.abs(value) > 999) {
+        report('节点值必须是 -999 至 999 的整数。', '输入校验', 'danger');
+        return;
+      }
+      if (slots[i] || (i > 1 && !slots[Math.floor(i / 2)])) {
+        report(slots[i] ? '该下标已有节点。' : '父节点不存在，无法连接该节点。', '位置校验', 'danger');
+        return;
+      }
+      runner.recordInstant(() => {
+        const id = 'N' + state.nextId++;
+        state.nodes[id] = { value: value, left: null, right: null };
+        linkAt(slots, i, id);
+        Object.assign(state, { selected: id, traces: [] });
+        report('已在 [' + i + '] 插入节点 ' + id + '。', '插入完成', 'success');
+      });
+    };
+
+    at('Delete').onclick = function () {
+      runner.start();
+      const i = readIndex();
+      if (i === null) return;
+      const slots = getSlots();
+      if (!slots[i]) {
+        report(state.root ? '该下标没有节点。' : '空树无法删除节点。', '位置校验', 'danger');
+        return;
+      }
+      runner.recordInstant(() => {
+        function remove(id) {
+          if (id === null) return 0;
+          const node = state.nodes[id];
+          const count = 1 + remove(node.left) + remove(node.right);
+          delete state.nodes[id];
+          return count;
+        }
+        linkAt(slots, i, null);
+        const count = remove(slots[i]);
+        Object.assign(state, { selected: null, traces: [] });
+        report('已删除 [' + i + '] 的子树，共 ' + count + ' 个节点。', '删除完成', 'success');
+      });
+    };
+
+    function recursiveFrames(root, visitAt) {
+      const frames = [];
+      const stack = [];
+      const order = [];
+      const record = (id, action) => frames.push({
+        label: '递归调用栈', current: id, action: action, container: stack.slice(), order: order.slice()
+      });
+      function walk(id) {
+        if (!id) return;
+        const node = state.nodes[id];
+        stack.push(id);
+        record(id, '进入 ' + id);
+        for (let phase = 0; phase < 3; phase++) {
+          if (phase === visitAt) {
+            order.push(id);
+            record(id, '访问 ' + id);
+          }
+          if (phase < 2) walk(phase === 0 ? node.left : node.right);
+        }
+        stack.pop();
+        record(stack[stack.length - 1] ?? null, '从 ' + id + ' 返回');
+      }
+      walk(root);
+      return frames;
+    }
+
+    function stackFrames(root, visitAt) {
+      const frames = [];
+      const stack = [{ id: root, phase: 0 }];
+      const order = [];
+      while (stack.length) {
+        const { id, phase } = stack.pop();
+        const node = state.nodes[id];
+        const visit = phase === visitAt;
+        if (visit) order.push(id);
+        if (phase < 2) {
+          stack.push({ id: id, phase: phase + 1 });
+          const child = phase === 0 ? node.left : node.right;
+          if (child) stack.push({ id: child, phase: 0 });
+        }
+        frames.push({
+          label: '显式栈', current: id,
+          action: visit ? '访问 ' + id : '弹出 ' + id + ' 的阶段 ' + phase,
+          container: stack.map((entry) => entry.id + ' / 阶段 ' + entry.phase), order: order.slice()
+        });
+      }
+      return frames;
+    }
+
+    function queueFrames(root) {
+      const queue = [root];
+      const order = [];
+      const frames = [{ label: '队列', current: root, action: '根节点入队', container: [root], order: [] }];
+      for (let front = 0; front < queue.length; front++) {
+        const id = queue[front];
+        const node = state.nodes[id];
+        order.push(id);
+        if (node.left) queue.push(node.left);
+        if (node.right) queue.push(node.right);
+        frames.push({ label: '队列', current: id, action: '出队并访问 ' + id + '，将非空孩子入队',
+          container: queue.slice(front + 1), order: order.slice() });
+      }
+      return frames;
+    }
+
+    function traverse(mode) {
+      runner.start();
+      if (!state.root) {
+        report('空树无法遍历，请先插入根节点。', '空树', 'danger');
+        return;
+      }
+      const visitAt = ['pre', 'in', 'post'].indexOf(mode);
+      const tracks = mode === 'level' ? [queueFrames(state.root)] :
+        [recursiveFrames(state.root, visitAt), stackFrames(state.root, visitAt)];
+      const length = Math.max(...tracks.map((track) => track.length));
+      runner.run(async function (token) {
+        state.selected = null;
+        for (let i = 0; i < length; i++) {
+          state.traces = tracks.map((track) => track[Math.min(i, track.length - 1)]);
+          report(orderNames[mode] + '遍历，第 ' + (i + 1) + ' / ' + length + ' 步。', 'O(n)');
+          if (!(await runner.sleep(260, token))) return;
+        }
+        state.traces = state.traces.map((trace) => ({ ...trace, current: null, action: '完成' }));
+        report(orderNames[mode] + '遍历完成。' + (mode === 'level' ? '' : '递归与显式栈访问顺序一致。'), 'O(n)', 'success');
+      });
+    }
+
+    at('Order').onclick = function (event) {
+      const button = event.target.closest('[data-order]');
+      if (button) traverse(button.dataset.order);
+    };
+    at('Reset').onclick = () => runner.recordInstant(() => { state = initialState(); render(); });
+    render();
+
+    return {
+      destroy: function () {
+        runner.destroy();
+        arrayView.destroy();
+        pointerView.destroy();
+        host.replaceChildren();
+      }
+    };
+  });
+
+  CSLab.registerVisualizer('graph', function (host, helpers) {
+    const esc = helpers.escapeHtml;
+    const positions = {
+      A: [100, 65], B: [245, 45], C: [105, 211], D: [251, 180],
+      E: [404, 73], F: [403, 216], G: [42, 139], H: [321, 113]
+    };
+    const modes = ['adjacency-list', 'adjacency-matrix', 'forward-star'];
+    let state;
+    let vertexOptions;
+
+    host.innerHTML = `
+      <div class="viz-toolbar">
+        <label>方向 <select class="input-sm" id="grDirection"><option value="undirected">无向</option><option value="directed">有向</option></select></label>
+        <label>权重 <select class="input-sm" id="grWeighted"><option value="unweighted">无权</option><option value="weighted">带权</option></select></label>
+        <label>顶点 <select class="input-sm" id="grVertex"></select></label>
+        <button class="btn btn-sm" id="grAddVBtn" type="button">添加顶点</button>
+        <button class="btn btn-danger btn-sm" id="grDeleteVertex" type="button">删除顶点</button>
+        <button class="btn btn-sm" id="grResetBtn" type="button">重置</button>
+      </div>
+      <div class="viz-toolbar">
+        <label>起点 <select class="input-sm" id="grU"></select></label>
+        <label>终点 <select class="input-sm" id="grV"></select></label>
+        <label id="grWeightLabel" hidden>边权 <input class="input-sm" id="grWeight" type="number" value="1" style="width:5rem"></label>
+        <button class="btn btn-primary btn-sm" id="grAddEBtn" type="button">添加边</button>
+        <button class="btn btn-danger btn-sm" id="grDeleteEdge" type="button">删除边</button>
+        <button class="btn btn-sm" id="grBfsBtn" type="button">BFS</button>
+        <button class="btn btn-sm" id="grDfsBtn" type="button">DFS</button>
+      </div>
+      <div class="viz-stage">
+        <div class="viz-subpanel-title">图拓扑 <output id="grMetrics"></output></div>
+        <div id="grCanvas" style="max-width:34rem;margin:auto"></div>
+        <div class="seq-strip" id="grSelection"></div>
+        <div class="seq-strip" id="grTraversal" hidden></div>
+        <div class="viz-toolbar">
+          <label>优先显示 <select class="input-sm" id="grFocus">
+            <option value="adjacency-list">邻接表</option>
+            <option value="adjacency-matrix">邻接矩阵</option>
+            <option value="forward-star">链式前向星</option>
+          </select></label>
+        </div>
+        <div id="grViews" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:1rem">
+          <section data-store="adjacency-list" style="min-width:0">
+            <h3 class="viz-subpanel-title">邻接表</h3>
+            <div class="viz-matrix" id="grList"></div>
+          </section>
+          <section data-store="adjacency-matrix" style="min-width:0">
+            <h3 class="viz-subpanel-title">邻接矩阵（· 表示无边）</h3>
+            <div id="grMatrix"></div>
+          </section>
+          <section data-store="forward-star" style="min-width:0">
+            <h3 class="viz-subpanel-title">链式前向星（−1 表示链尾）</h3>
+            <div class="viz-matrix" id="grHeads"></div>
+            <div class="viz-matrix" id="grArcs"></div>
+          </section>
+        </div>
+      </div>
+      <div class="viz-step-log" id="grLog" role="status"></div>`;
+
+    const at = (id) => host.querySelector('#gr' + id);
+    const canvas = helpers.primitives.createGraphSvgView(at('Canvas'), { width: 460, height: 255 });
+    const matrixView = helpers.primitives.createMatrixTableView(at('Matrix'), { label: '邻接矩阵' });
+    const panels = new Map(modes.map((mode) => [mode, host.querySelector('[data-store="' + mode + '"]')]));
+
+    function makeEdge(u, v, weight) {
+      return { id: u + '-' + v, u: u, v: v, weight: weight };
+    }
+
+    function initialState() {
+      return {
+        directed: false, weighted: false, vertices: Object.keys(positions).slice(0, 6),
+        edges: [
+          makeEdge('A', 'B', 4), makeEdge('A', 'C', 0), makeEdge('B', 'D', 3),
+          makeEdge('B', 'E', 2), makeEdge('C', 'D', 6), makeEdge('D', 'F', 5), makeEdge('E', 'F', 1)
+        ],
+        selection: null, traversal: null,
+        message: '选择画布中的顶点或边，观察三种存储表示的对应高亮。'
+      };
+    }
+
+    function storage() {
+      const list = new Map(state.vertices.map((id) => [id, []]));
+      const head = new Map(state.vertices.map((id) => [id, -1]));
+      const matrix = new Map();
+      const arcs = [];
+      function addArc(edge, from, to) {
+        const arc = { index: arcs.length, edgeId: edge.id, from: from, to: to,
+          next: head.get(from), weight: state.weighted ? edge.weight : 1 };
+        list.get(from).push(arc);
+        matrix.set(from + to, arc);
+        arcs.push(arc);
+        head.set(from, arc.index);
+      }
+      for (const edge of state.edges) {
+        addArc(edge, edge.u, edge.v);
+        if (!state.directed) addArc(edge, edge.v, edge.u);
+      }
+      return { list: list, head: head, matrix: matrix, arcs: arcs };
     }
 
     function syncSelectors() {
-      var opts = vertices.map(function (v) { return '<option value="' + v.id + '">' + v.id + '</option>'; }).join('');
-      var uOld = selU.value || 'A';
-      var vOld = selV.value || (vertices[3] ? vertices[3].id : 'B');
-      var sOld = selStart.value || 'A';
-      selU.innerHTML = opts;
-      selV.innerHTML = opts;
-      selStart.innerHTML = opts;
-      if (vertices.some(function (x) { return x.id === uOld; })) selU.value = uOld;
-      if (vertices.some(function (x) { return x.id === vOld; })) selV.value = vOld;
-      if (vertices.some(function (x) { return x.id === sOld; })) selStart.value = sOld;
-      modeBtn.textContent = directed ? '当前：有向图 (点击切换)' : '当前：无向图 (点击切换)';
+      at('Direction').value = state.directed ? 'directed' : 'undirected';
+      at('Weighted').value = state.weighted ? 'weighted' : 'unweighted';
+      at('WeightLabel').hidden = !state.weighted;
+      const signature = state.vertices.join('');
+      if (signature === vertexOptions) return;
+      vertexOptions = signature;
+      const options = state.vertices.map((id) => '<option>' + esc(id) + '</option>').join('');
+      for (const key of ['Vertex', 'U', 'V']) {
+        const select = at(key);
+        const previous = select.value;
+        select.innerHTML = options;
+        if (state.vertices.includes(previous)) select.value = previous;
+        else select.selectedIndex = key === 'V' && state.vertices.length > 1 ? 1 : 0;
+      }
     }
 
-    function buildAdjList() {
-      var adj = {};
-      vertices.forEach(function (v) { adj[v.id] = []; });
-      edges.forEach(function (e) {
-        if (adj[e.u].indexOf(e.v) < 0) adj[e.u].push(e.v);
-        if (!directed && adj[e.v].indexOf(e.u) < 0) adj[e.v].push(e.u);
+    function setFocus(mode, notify) {
+      at('Focus').value = mode;
+      for (const key of [mode, ...modes.filter((item) => item !== mode)]) {
+        const panel = panels.get(key);
+        panel.querySelector('h3').style.color = key === mode ? 'var(--viz-active)' : '';
+        at('Views').appendChild(panel);
+      }
+      if (notify) helpers.onSubmodeChange(mode);
+    }
+
+    function choose(kind, id) {
+      state.selection = { kind: kind, id: id };
+      if (kind === 'vertex') at('Vertex').value = id;
+      else {
+        const edge = state.edges.find((item) => item.id === id);
+        at('U').value = edge.u;
+        at('V').value = edge.v;
+      }
+      render();
+    }
+
+    function selectedVertex() {
+      return state.selection?.kind === 'vertex' ? state.selection.id : null;
+    }
+
+    function selectedEdge() {
+      return state.selection?.kind === 'edge' ? state.selection.id : null;
+    }
+
+    function arcSelected(arc) {
+      return arc.edgeId === selectedEdge() || arc.from === selectedVertex() || arc.to === selectedVertex();
+    }
+
+    function rowTable(label, columns, rows) {
+      return '<table aria-label="' + esc(label) + '"><thead><tr>' + columns.map((column) =>
+        '<th scope="col">' + esc(column) + '</th>').join('') + '</tr></thead><tbody>' + rows.join('') + '</tbody></table>';
+    }
+
+    function cell(value, active) {
+      return '<td data-state="' + (active ? 'active' : 'default') + '">' + esc(value) + '</td>';
+    }
+
+    function renderStorage(data) {
+      const vertex = selectedVertex();
+      const listRows = state.vertices.map((id) => {
+        const neighbors = data.list.get(id);
+        const selected = id === vertex || neighbors.some(arcSelected);
+        const items = neighbors.map((arc) => '<span class="seq-chip"' +
+          (arcSelected(arc) ? ' data-selected="true" style="color:var(--viz-active);outline:1px solid var(--viz-active)"' : '') +
+          '>' + esc(state.weighted ? arc.to + '(' + arc.weight + ')' : arc.to) + '</span>').join(' ');
+        return '<tr><th scope="row">' + esc(id) + '</th><td data-state="' +
+          (selected ? 'active' : 'default') + '">' + (items || '∅') + '</td></tr>';
       });
-      Object.keys(adj).forEach(function (k) { adj[k].sort(); });
-      return adj;
-    }
+      at('List').innerHTML = rowTable('邻接表', ['源点', '出边终点'], listRows);
 
-    function getPos(id) {
-      return vertices.find(function (v) { return v.id === id; });
+      matrixView.render({
+        rowHeaders: state.vertices, colHeaders: state.vertices,
+        cells: state.vertices.map((u) => state.vertices.map((v) => {
+          const arc = data.matrix.get(u + v);
+          return {
+            text: arc?.weight ?? '·',
+            state: (u === vertex || v === vertex || (arc && arcSelected(arc))) ? 'active' : 'default',
+            tooltip: u + ' → ' + v + (arc ? '，权重 ' + arc.weight : '，无边')
+          };
+        }))
+      });
+
+      const headRows = state.vertices.map((id) => {
+        const active = id === vertex || data.list.get(id).some(arcSelected);
+        return '<tr><th scope="row">' + esc(id) + '</th>' + cell(data.head.get(id), active) + '</tr>';
+      });
+      at('Heads').innerHTML = rowTable('前向星头指针', ['u', 'head[u]'], headRows);
+      const arcRows = data.arcs.map((arc) => {
+        const active = arcSelected(arc);
+        return '<tr data-edge-id="' + esc(arc.edgeId) + '" data-selected="' + active + '">' +
+          '<th scope="row">' + esc(arc.index) + '</th>' +
+          [arc.from, arc.to, arc.next, arc.weight].map((value) => cell(value, active)).join('') + '</tr>';
+      });
+      at('Arcs').innerHTML = rowTable('前向星边记录', ['e', '源点', 'to[e]', 'nxt[e]', 'w[e]'], arcRows);
     }
 
     function render() {
       syncSelectors();
-      var adj = buildAdjList();
-      var edgeCount = edges.length;
+      const data = storage();
+      const vertex = selectedVertex();
+      const edge = state.edges.find((item) => item.id === selectedEdge());
+      const traversal = state.traversal;
+      at('Metrics').textContent = 'V = ' + state.vertices.length + '，E = ' + state.edges.length + '，存储弧数 ' + data.arcs.length;
+      at('Selection').textContent = vertex ? '已选顶点 ' + vertex + '，高亮其行、列与关联弧。' :
+        edge ? '已选边 ' + edge.u + (state.directed ? ' → ' : ' — ') + edge.v + '。' : '点击顶点或边查看对应记录。';
+      at('Traversal').hidden = !traversal;
+      if (traversal) at('Traversal').textContent = traversal.label + '：' + (traversal.pending.join(' → ') || '空') +
+        ' ｜访问顺序：' + (traversal.order.join(' → ') || '空');
+      canvas.render({
+        directed: state.directed, weighted: state.weighted,
+        nodes: state.vertices.map((id) => ({
+          id: id, label: id, x: positions[id][0], y: positions[id][1],
+          state: id === vertex ? 'active' : id === traversal?.current ? 'visiting' :
+            traversal?.order.includes(id) ? 'visited' : traversal?.pending.includes(id) ? 'group-b' : 'default'
+        })),
+        edges: state.edges.map((item) => ({ ...item,
+          state: item.id === edge?.id ? 'matched' : (item.u === vertex || item.v === vertex ? 'candidate' : 'default')
+        })),
+        onSelectNode: (id) => choose('vertex', id),
+        onSelectEdge: (id) => choose('edge', id)
+      });
+      renderStorage(data);
+      makeStepBar(at('Log'), state.message, state.complexity, state.tone);
+    }
 
-      var metrics = (
-        '<div class="viz-metrics">' +
-          '<span class="metric-chip">顶点数 |V|: <strong>' + vertices.length + '</strong></span>' +
-          '<span class="metric-chip">边数 |E|: <strong>' + edgeCount + '</strong></span>' +
-          '<span class="metric-chip">图类型: <strong>' + (directed ? '有向图 (带箭头)' : '无向图 (对称边)') + '</strong></span>' +
-        '</div>'
-      );
+    state = initialState();
+    const runner = helpers.createRunner({
+      capture: () => state,
+      restore: (frame) => { state = frame; render(); }
+    });
 
-      var defs = directed
-        ? '<defs><marker id="grArrow" viewBox="0 0 10 10" refX="26" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--primary)" /></marker></defs>'
-        : '';
+    function report(message, complexity, tone) {
+      Object.assign(state, { message: message, complexity: complexity, tone: tone });
+      render();
+    }
 
-      var edgesSvg = edges.map(function (e) {
-        var p1 = getPos(e.u);
-        var p2 = getPos(e.v);
-        if (!p1 || !p2) return '';
-        var hl = hoverNode && (e.u === hoverNode || (!directed && e.v === hoverNode));
-        var marker = directed ? ' marker-end="url(#grArrow)"' : '';
-        return '<line class="svg-edge' + (hl ? ' active' : '') + '" x1="' + p1.x + '" y1="' + p1.y + '" x2="' + p2.x + '" y2="' + p2.y + '"' + marker + ' />';
-      }).join('');
-
-      var nodesSvg = vertices.map(function (v) {
-        var st = nodeStates[v.id] || (hoverNode === v.id ? 'selected' : '');
-        var cls = 'svg-node' + (st ? ' ' + st : '');
-        return (
-          '<g class="' + cls + '" data-gr-node="' + v.id + '" style="cursor:pointer;">' +
-            '<circle cx="' + v.x + '" cy="' + v.y + '" r="19" />' +
-            '<text class="node-label" x="' + v.x + '" y="' + v.y + '">' + v.id + '</text>' +
-          '</g>'
-        );
-      }).join('');
-
-      var repHtml = '';
-      if (repView === 'list') {
-        var rows = vertices.map(function (v) {
-          var act = (hoverNode === v.id || nodeStates[v.id] === 'active') ? ' class="active"' : '';
-          var nbrs = adj[v.id].length
-            ? adj[v.id].map(function (n) { return '<span class="seq-chip">' + n + '</span>'; }).join(' ')
-            : '<span style="color:var(--text-muted);font-size:11px;">无出边</span>';
-          return '<tr' + act + '><th>' + v.id + '</th><td style="text-align:left;">' + nbrs + '</td></tr>';
-        }).join('');
-        repHtml = '<table class="adj-table"><thead><tr><th style="width:54px;">顶点</th><th style="text-align:left;">邻接表 (邻居列表)</th></tr></thead><tbody>' + rows + '</tbody></table>';
-      } else {
-        var headCols = '<tr><th></th>' + vertices.map(function (v) { return '<th>' + v.id + '</th>'; }).join('') + '</tr>';
-        var bodyRows = vertices.map(function (u) {
-          var act = (hoverNode === u.id || nodeStates[u.id] === 'active') ? ' class="active"' : '';
-          var cells = vertices.map(function (v) {
-            var has = adj[u.id].indexOf(v.id) >= 0;
-            return '<td class="' + (has ? 'adj-cell-on' : '') + '">' + (has ? '1' : '0') + '</td>';
-          }).join('');
-          return '<tr' + act + '><th>' + u.id + '</th>' + cells + '</tr>';
-        }).join('');
-        repHtml = '<table class="adj-table"><thead>' + headCols + '</thead><tbody>' + bodyRows + '</tbody></table>';
-      }
-
-      var auxStrip = '';
-      if (auxLabel || visitedOrder.length) {
-        auxStrip = (
-          '<div class="seq-strip">' +
-            (auxLabel ? '<strong>' + CSLab.escapeHtml(auxLabel) + '：</strong>' + (auxItems.length ? auxItems.map(function (x) { return '<span class="seq-chip">' + x + '</span>'; }).join(' ') : '<span style="color:var(--text-muted);">空</span>') + ' &nbsp;|&nbsp; ' : '') +
-            '<strong>访问顺序：</strong>' + (visitedOrder.length ? visitedOrder.map(function (x) { return '<span class="seq-chip" style="background:var(--good-bg);color:var(--good-text);">' + x + '</span>'; }).join('<span>→</span>') : '-') +
-          '</div>'
-        );
-      }
-
-      stage.innerHTML = (
-        metrics +
-        '<div class="viz-split">' +
-          '<div class="viz-panel">' +
-            '<div class="viz-subpanel-title"><span>图拓扑视图（悬停顶点联动右侧存储表）</span></div>' +
-            '<div class="svg-wrap"><svg class="svg-stage" width="465" height="270" viewBox="0 0 465 270">' + defs + edgesSvg + nodesSvg + '</svg></div>' +
-          '</div>' +
-          '<div class="viz-panel">' +
-            '<div class="viz-subpanel-title" style="margin-top:0;">' +
-              '<span>底层存储表示</span>' +
-              '<div class="segmented" id="grRepSeg">' +
-                '<button type="button" class="seg-btn' + (repView === 'list' ? ' active' : '') + '" data-rep="list">邻接表</button>' +
-                '<button type="button" class="seg-btn' + (repView === 'matrix' ? ' active' : '') + '" data-rep="matrix">邻接矩阵</button>' +
-              '</div>' +
-            '</div>' +
-            repHtml +
-          '</div>' +
-        '</div>' +
-        auxStrip
-      );
-
-      var repSeg = stage.querySelector('#grRepSeg');
-      if (repSeg) {
-        repSeg.querySelectorAll('.seg-btn').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            repView = btn.getAttribute('data-rep');
-            render();
-            helpers.onSubmodeChange?.('adjacency-' + repView);
-          });
-        });
-      }
-
-      stage.querySelectorAll('[data-gr-node]').forEach(function (g) {
-        g.addEventListener('mouseenter', function () {
-          hoverNode = g.getAttribute('data-gr-node');
-          render();
-        });
-        g.addEventListener('mouseleave', function () {
-          hoverNode = '';
-          render();
-        });
+    function edit(action, message, tone) {
+      runner.recordInstant(() => {
+        state.traversal = null;
+        action();
+        report(message, '三视图已同步', tone || 'success');
       });
     }
 
-    var runner = helpers.createRunner({
-      capture: function () {
-        return {
-          directed: directed,
-          vertices: vertices,
-          edges: edges,
-          nodeStates: nodeStates,
-          visitedOrder: visitedOrder,
-          auxLabel: auxLabel,
-          auxItems: auxItems,
-          logState: logState
-        };
-      },
-      restore: function (s) {
-        directed = Boolean(s.directed);
-        vertices = s.vertices;
-        edges = s.edges;
-        nodeStates = s.nodeStates || {};
-        visitedOrder = s.visitedOrder || [];
-        auxLabel = s.auxLabel || '';
-        auxItems = s.auxItems || [];
-        hoverNode = '';
-        setLog(s.logState.text, s.logState.comp, s.logState.tone);
-        render();
+    at('Focus').onchange = (event) => setFocus(event.target.value, true);
+    at('Direction').onchange = function (event) {
+      const directed = event.target.value === 'directed';
+      const merged = new Map();
+      for (const edge of state.edges) {
+        const pair = [edge.u, edge.v].sort().join('');
+        if (!merged.has(pair)) merged.set(pair, edge);
       }
-    });
+      const removed = directed ? 0 : state.edges.length - merged.size;
+      edit(() => {
+        state.directed = directed;
+        if (!directed) state.edges = Array.from(merged.values());
+        if (removed) state.selection = null;
+      }, directed ? '已切换为有向图，箭头采用各边添加时的起点与终点。' :
+        removed ? '已切换为无向图，合并 ' + removed + ' 条反向重复边，每对保留较早添加的边权。' : '已切换为无向图，每条边对应两条弧。',
+      removed ? 'warn' : 'success');
+    };
 
-    modeBtn.addEventListener('click', function () {
-      runner.recordInstant(function () {
-        directed = !directed;
-        nodeStates = {}; visitedOrder = []; auxLabel = ''; auxItems = [];
-        setLog('已切换为【' + (directed ? '有向图' : '无向图') + '】，观察右侧邻接表/矩阵的对称性变化！', '模式切换');
-        render();
-      });
-    });
+    at('Weighted').onchange = function (event) {
+      const weighted = event.target.value === 'weighted';
+      edit(() => { state.weighted = weighted; },
+        weighted ? '已切换为带权图，可使用零权和负权。' : '已切换为无权图，存储视图中每条弧记作 1。');
+    };
 
-    host.querySelector('#grAddVBtn').addEventListener('click', function () {
-      if (vertices.length >= PRESET_POS.length) {
-        setLog('演示画布最多支持 8 个顶点 (A~H)。', '上限', 'warn');
-        return;
-      }
-      runner.recordInstant(function () {
-        var nextP = PRESET_POS[vertices.length];
-        vertices.push({ id: nextP.id, x: nextP.x, y: nextP.y });
-        setLog('已添加新顶点 ' + nextP.id + '。', '添加顶点', 'success');
-        render();
-      });
-    });
+    at('AddVBtn').onclick = function () {
+      const id = Object.keys(positions).find((key) => !state.vertices.includes(key));
+      if (!id) { report('画布最多支持 8 个顶点。', '容量上限', 'danger'); return; }
+      edit(() => {
+        state.vertices.push(id);
+        state.vertices.sort();
+        state.selection = { kind: 'vertex', id: id };
+      }, '已添加顶点 ' + id + '。');
+      at('Vertex').value = id;
+    };
 
-    host.querySelector('#grAddEBtn').addEventListener('click', function () {
-      var u = selU.value;
-      var v = selV.value;
-      if (u === v) { setLog('暂不演示自环边，请选择两个不同顶点。', '校验', 'warn'); return; }
-      var exists = edges.some(function (e) {
-        return (e.u === u && e.v === v) || (!directed && e.u === v && e.v === u);
-      });
-      if (exists) {
-        setLog('边 ' + u + (directed ? ' → ' : ' — ') + v + ' 已存在！', '重复边', 'warn');
-        return;
-      }
-      runner.recordInstant(function () {
-        edges.push({ u: u, v: v });
-        setLog('已添加边 ' + u + (directed ? ' → ' : ' — ') + v + '，并同步更新邻接表与邻接矩阵。', 'O(1)', 'success');
-        render();
-      });
-    });
+    at('DeleteVertex').onclick = function () {
+      const id = at('Vertex').value;
+      if (!id) { report('空图无法删除顶点。', '空图', 'danger'); return; }
+      edit(() => {
+        state.vertices = state.vertices.filter((item) => item !== id);
+        state.edges = state.edges.filter((edge) => edge.u !== id && edge.v !== id);
+        state.selection = null;
+      }, '已删除顶点 ' + id + ' 及其关联边。');
+    };
 
-    host.querySelector('#grBfsBtn').addEventListener('click', function () {
-      var start = selStart.value || 'A';
-      runner.run(async function (tok) {
-        var adj = buildAdjList();
-        var vis = {};
-        var q = [start];
-        vis[start] = true;
-        nodeStates = {};
-        visitedOrder = [];
-        auxLabel = '辅助队列 Queue';
-        auxItems = q.slice();
-        nodeStates[start] = 'warn';
-        setLog('BFS 初始化：起点 ' + start + ' 入队并立即标记为已访问。', 'BFS 初始化');
-        render();
-        if (!(await runner.sleep(500, tok))) return;
-
-        while (q.length) {
-          var u = q.shift();
-          visitedOrder.push(u);
-          nodeStates[u] = 'active';
-          auxItems = q.slice();
-          setLog('队头出队并访问顶点 ' + u + '，扫描其邻接表 [' + adj[u].join(', ') + ']...', 'BFS 出队');
-          render();
-          if (!(await runner.sleep(500, tok))) return;
-
-          for (var i = 0; i < adj[u].length; i++) {
-            var nxt = adj[u][i];
-            if (!vis[nxt]) {
-              vis[nxt] = true;
-              q.push(nxt);
-              nodeStates[nxt] = 'warn';
-              auxItems = q.slice();
-              setLog('发现未访问邻居 ' + nxt + '，标记 visited 并压入队尾！', '入队');
-              render();
-              if (!(await runner.sleep(420, tok))) return;
-            }
-          }
-          nodeStates[u] = 'found';
+    function edgeOperation(add) {
+      const u = at('U').value;
+      const v = at('V').value;
+      if (!u || !v || u === v) { report('请选择起点和终点两个不同顶点。', '边端点校验', 'danger'); return; }
+      const existing = state.edges.find((edge) =>
+        (edge.u === u && edge.v === v) || (!state.directed && edge.u === v && edge.v === u));
+      const separator = state.directed ? ' → ' : ' — ';
+      if (add) {
+        if (existing) { report('这条边已存在。', '重复边', 'danger'); return; }
+        const weight = state.weighted ? at('Weight').valueAsNumber : 1;
+        if (!Number.isInteger(weight) || Math.abs(weight) > 999) {
+          report('边权必须是 -999 至 999 的整数。', '边权校验', 'danger');
+          return;
         }
-        auxItems = [];
-        setLog('BFS 遍历完成（按距离由近及远逐层扩张）：' + visitedOrder.join(' → '), 'O(V + E)', 'success');
-        render();
-      });
-    });
+        const edge = makeEdge(u, v, weight);
+        edit(() => {
+          state.edges.push(edge);
+          state.selection = { kind: 'edge', id: edge.id };
+        }, '已添加边 ' + u + separator + v + '。');
+      } else {
+        if (!existing) { report('找不到指定边。', '删除失败', 'danger'); return; }
+        edit(() => {
+          state.edges = state.edges.filter((edge) => edge !== existing);
+          state.selection = null;
+        }, '已删除边 ' + u + separator + v + '。');
+      }
+    }
 
-    host.querySelector('#grDfsBtn').addEventListener('click', function () {
-      var start = selStart.value || 'A';
-      runner.run(async function (tok) {
-        var adj = buildAdjList();
-        var vis = {};
-        var stack = [start];
-        nodeStates = {};
-        visitedOrder = [];
-        auxLabel = '辅助栈 Stack';
-        auxItems = stack.slice();
-
-        while (stack.length) {
-          var u = stack.pop();
-          if (vis[u]) continue;
-          vis[u] = true;
-          visitedOrder.push(u);
-          nodeStates[u] = 'active';
-          auxItems = stack.slice();
-          setLog('从栈顶弹出并深入访问 ' + u + '...', 'DFS 深入');
-          render();
-          if (!(await runner.sleep(500, tok))) return;
-
-          var nbrs = adj[u].slice().reverse();
-          for (var i = 0; i < nbrs.length; i++) {
-            if (!vis[nbrs[i]]) {
-              stack.push(nbrs[i]);
-              nodeStates[nbrs[i]] = 'warn';
-            }
+    function traverse(breadthFirst) {
+      const start = at('Vertex').value;
+      if (!start) { report('空图无法遍历。', '空图', 'danger'); return; }
+      const data = storage();
+      const mode = breadthFirst ? 'BFS' : 'DFS';
+      const label = breadthFirst ? '辅助队列' : '辅助栈';
+      runner.run(async function (token) {
+        const seen = new Set(breadthFirst ? [start] : []);
+        const pending = [start];
+        const order = [];
+        let front = 0;
+        state.selection = null;
+        state.traversal = { label: label, current: null, pending: pending.slice(), order: [] };
+        report(mode + ' 从 ' + start + ' 开始。', 'O(V+E)');
+        if (!(await runner.sleep(260, token))) return;
+        while (front < pending.length) {
+          const current = breadthFirst ? pending[front++] : pending.pop();
+          if (!breadthFirst && seen.has(current)) continue;
+          seen.add(current);
+          order.push(current);
+          const neighbors = data.list.get(current).map((arc) => arc.to);
+          if (!breadthFirst) neighbors.reverse();
+          for (const next of neighbors) {
+            if (seen.has(next)) continue;
+            pending.push(next);
+            if (breadthFirst) seen.add(next);
           }
-          auxItems = stack.slice();
-          setLog('将 ' + u + ' 的未访问邻居压入辅助栈，准备继续向深处探索。', '压栈');
-          render();
-          if (!(await runner.sleep(450, tok))) return;
-          nodeStates[u] = 'found';
+          state.traversal = { label: label, current: current, pending: pending.slice(front), order: order.slice() };
+          report(mode + ' 访问 ' + current + ' 并扫描其出边。', 'O(V+E)');
+          if (!(await runner.sleep(260, token))) return;
         }
-        auxItems = [];
-        setLog('DFS 深度优先遍历完成：' + visitedOrder.join(' → '), 'O(V + E)', 'success');
-        render();
+        state.traversal = { label: label, current: null, pending: [], order: order };
+        report(mode + ' 遍历完成。', 'O(V+E)', 'success');
       });
-    });
+    }
 
-    host.querySelector('#grResetBtn').addEventListener('click', function () {
-      runner.start();
-      directed = false;
-      initDefault();
-      setLog('已重置图。可切换【无向图/有向图】及右侧【邻接表/邻接矩阵】对比观察。', '就绪');
-      render();
-    });
-
-    setLog('运行 BFS / DFS 观察辅助队列与辅助栈的实时状态，并在右侧切换【邻接表】与【邻接矩阵】！', 'Graph');
+    at('AddEBtn').onclick = () => edgeOperation(true);
+    at('DeleteEdge').onclick = () => edgeOperation(false);
+    at('BfsBtn').onclick = () => traverse(true);
+    at('DfsBtn').onclick = () => traverse(false);
+    at('ResetBtn').onclick = () => runner.recordInstant(() => { state = initialState(); render(); });
+    setFocus(modes.includes(helpers.initialSubmode) ? helpers.initialSubmode : modes[0], false);
     render();
-    return { destroy: function () { runner.destroy(); } };
+
+    return {
+      destroy: function () {
+        runner.destroy();
+        canvas.destroy();
+        matrixView.destroy();
+        host.replaceChildren();
+      }
+    };
   });
 })(window);
