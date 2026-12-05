@@ -921,4 +921,185 @@ if __name__ == "__main__":
     radix: { run: radixSort, pseudoCode: ['计算非负键偏移，准备十个桶', '清空桶并选择当前十进制位权',
       '从左到右将元素放入该位对应的桶', '保持桶内顺序，从小到大收集各桶', '回写数组并将位权乘十', '处理完最高位后返回'] }
   }, '稳定分配输出');
+
+  function heapSort(items, emit) {
+    let size = items.length;
+    let phase = '准备';
+    function show(line, explanation, root = -1, child = -1, end = -1) {
+      const pointers = [];
+      const states = {};
+      for (let i = size; i < items.length; i++) states[i] = 'sorted';
+      if (root >= 0) {
+        pointers.push(pointer(root, '根 ' + root));
+        states[root] = 'active';
+      }
+      if (child >= 0) {
+        pointers.push(pointer(child, '子 ' + child, 'compare'));
+        states[child] = 'compare';
+      }
+      if (end >= 0) pointers.push(pointer(end, '归位 ' + end, 'compare'));
+      emit(line, explanation, {
+        pointers, states, ranges: [
+          range(0, size - 1, '堆区间'),
+          range(size, items.length - 1, '已排序后缀', 'sorted')
+        ],
+        variables: { 阶段: phase, '堆大小 size': size, 堆右端下标: size ? size - 1 : '—' },
+        active: '堆大小 size'
+      });
+    }
+
+    function siftDown(root) {
+      while (2 * root + 1 < size) {
+        const left = 2 * root + 1;
+        const right = left + 1;
+        const child = right < size && items[right].value > items[left].value ? right : left;
+        show(3, right < size ?
+          `比较左右孩子下标 ${left} 和 ${right}，选中较大者 ${child}。` :
+          `当前根只有左孩子，比较下标 ${root} 和 ${child} 的键值。`, root, child);
+        if (items[root].value >= items[child].value) {
+          show(4, `下标 ${root} 的值已不小于最大孩子，下沉结束。`, root, child);
+          break;
+        }
+        swap(items, root, child);
+        show(4, `交换下标 ${root} 和 ${child} 的元素，继续向下修复堆。`, root, child);
+        root = child;
+      }
+    }
+
+    show(1, '保留原数组的次序，准备在数组前缀中原地建立最大堆。');
+    phase = '建堆';
+    for (let root = Math.floor(size / 2) - 1; root >= 0; root--) {
+      show(2, `从非叶节点下标 ${root} 开始下沉，两个子树已满足堆条件。`, root);
+      siftDown(root);
+    }
+    if (size) show(5, '最大堆已就绪，堆顶保存当前区间的最大值。', 0);
+    phase = '排序';
+    while (size > 1) {
+      const end = size - 1;
+      swap(items, 0, end);
+      size--;
+      show(6, `将最大值交换到下标 ${end}，堆的右端缩至下标 ${size - 1}。`, 0, -1, end);
+      siftDown(0);
+    }
+    size = 0;
+    phase = '完成';
+    show(7, '堆排序结束，整个数组已按升序排列。');
+  }
+
+  register('heap-sort', {
+    coreIdea: '将连续数组视为完全二叉树，自底向上下沉得到最大堆，再把堆顶逐个交换到有序后缀。',
+    complexity: complexity('O(n)', 'O(n log n)', 'O(n log n)', 'O(1)', {
+      stable: false, inPlace: true, note: '自底向上建堆为 O(n)，全部键相等时每次下沉都能提前停止。'
+    }),
+    presets: presets('包含负数与重复键', [4, -1, 7, 4, 2, 0, 6]),
+    inputSpec: inputSpec(),
+    cpp: {
+      header: '#include <algorithm>',
+      container: 'std::make_heap / std::sort_heap',
+      apis: [
+        ['std::make_heap(first, last)', '将半开区间原地建成最大堆', 'O(n)'],
+        ['std::pop_heap(first, last)', '把堆顶移到末尾并修复前缀堆', 'O(log n)'],
+        ['std::sort_heap(first, last)', '将已建堆的区间转为升序序列', 'O(n log n)']
+      ],
+      tips: ['std::sort_heap 要求输入区间已经满足堆条件。', 'std::pop_heap 只重排元素，容器长度由调用者管理。'],
+      builtinCode: `#include <algorithm>
+#include <cassert>
+#include <vector>
+
+int main() {
+    std::vector<int> values{4, -1, 7, 4, 2};
+    std::make_heap(values.begin(), values.end());
+    assert(values.front() == 7);
+    std::sort_heap(values.begin(), values.end());
+    assert((values == std::vector<int>{-1, 2, 4, 4, 7}));
+    return 0;
+}`,
+      customCode: `#include <cassert>
+#include <utility>
+#include <vector>
+
+void sift_down(std::vector<int>& a, int root, int size) {
+    while (2 * root + 1 < size) {
+        int child = 2 * root + 1;
+        if (child + 1 < size && a[child + 1] > a[child]) ++child;
+        if (a[root] >= a[child]) return;
+        std::swap(a[root], a[child]);
+        root = child;
+    }
+}
+
+void heap_sort(std::vector<int>& a) {
+    const int n = static_cast<int>(a.size());
+    // 从最后一个非叶节点开始建堆。
+    for (int root = n / 2 - 1; root >= 0; --root) sift_down(a, root, n);
+    for (int end = n - 1; end > 0; --end) {
+        std::swap(a[0], a[end]);
+        sift_down(a, 0, end);
+    }
+}
+
+int main() {
+    std::vector<int> values{4, -1, 7, 4, 2};
+    heap_sort(values);
+    assert((values == std::vector<int>{-1, 2, 4, 4, 7}));
+    std::vector<int> empty;
+    heap_sort(empty);
+    assert(empty.empty());
+    return 0;
+}`
+    },
+    python: {
+      header: 'import heapq',
+      container: 'heapq（最小堆）',
+      apis: [
+        ['heapq.heapify(values)', '原地建立最小堆', 'O(n)'],
+        ['heapq.heappop(values)', '弹出当前最小值', 'O(log n)'],
+        ['heapq.heappush(values, x)', '插入元素并维护堆', 'O(log n)']
+      ],
+      tips: ['Python 3.9 的 heapq 默认提供最小堆。', '逐次弹出可生成升序结果，另存结果需要 O(n) 空间。'],
+      builtinCode: `import heapq
+
+def heap_order(values: list[int]) -> list[int]:
+    heap = values.copy()
+    heapq.heapify(heap)
+    return [heapq.heappop(heap) for _ in range(len(heap))]
+
+if __name__ == "__main__":
+    assert heap_order([4, -1, 7, 4, 2]) == [-1, 2, 4, 4, 7]
+    assert heap_order([]) == []`,
+      customCode: `def sift_down(a: list[int], root: int, size: int) -> None:
+    while 2 * root + 1 < size:
+        child = 2 * root + 1
+        if child + 1 < size and a[child + 1] > a[child]:
+            child += 1
+        if a[root] >= a[child]:
+            return
+        a[root], a[child] = a[child], a[root]
+        root = child
+
+def heap_sort(a: list[int]) -> None:
+    # 先修复子堆，再修复父节点。
+    for root in range(len(a) // 2 - 1, -1, -1):
+        sift_down(a, root, len(a))
+    for end in range(len(a) - 1, 0, -1):
+        a[0], a[end] = a[end], a[0]
+        sift_down(a, 0, end)
+
+if __name__ == "__main__":
+    values = [4, -1, 7, 4, 2]
+    heap_sort(values)
+    assert values == [-1, 2, 4, 4, 7]`
+    },
+    scenarios: [
+      scenario('有限内存排序', '原地排序', '堆区间和有序后缀共享同一数组', '在内存受限设备上按大小排序采样整数。'),
+      scenario('控制最坏用时', '比较排序', '每次下沉只沿完全二叉树的一条路径', '对来源未知的数据按数值排序并给出最坏时间上界。'),
+      scenario('提取最大若干项', '部分排序', '建最大堆后可以只进行所需次数的堆顶交换', '从一批评分中按降序取前三项。')
+    ],
+    keyTakeaway: '先用线性时间建最大堆，再逐次归位最大值并只在缩小后的前缀内下沉。',
+    pitfalls: ['下沉时应选较大的孩子，并先验证右孩子仍位于堆区间。', '堆顶交换可能改变等键元素的相对次序，堆排序不稳定。']
+  }, { default: { run: heapSort, pseudoCode: [
+    '初始化堆区间 [0, n)', '从最后一个非叶节点向左逐个下沉',
+    '只在堆区间内选择较大的孩子', '根小于孩子时交换并继续下沉', '最大堆建成',
+    '交换堆顶与堆尾，将堆大小减一并下沉新堆顶', '返回升序数组'
+  ] } });
 })(window);
