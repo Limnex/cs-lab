@@ -31,6 +31,10 @@ export function codeFieldsFor(topic) {
   }
 }
 
+export function codeVariantsFor(topic) {
+  return [[topic.id, topic], ...Object.entries(topic.submodeDetails ?? {}).map(([mode, detail]) => [`${topic.id}/${mode}`, detail])];
+}
+
 function textFields(value, fields) {
   return fields.every((field) => nonBlank(value?.[field]));
 }
@@ -71,6 +75,7 @@ function checkRegistry(data, topicIds, strict, errors) {
   requireSet(bundleIds, expectedBundleIds, 'Bundle 清单', errors);
   checkUnique(data.bundles, 'scriptPath', 'Bundle 清单', errors);
   const owners = new Map();
+  const loaded = new Set(data.loadedBundles);
   for (const bundle of data.bundles.filter(Boolean)) {
     if (!textList(bundle.topicIds, 1)) {
       errors.push(`Bundle ${bundle.bundleId} 的 topicIds 必须为非空专题 ID 列表`);
@@ -81,9 +86,18 @@ function checkRegistry(data, topicIds, strict, errors) {
       if (owners.has(id)) errors.push(`专题 ${id} 在 Bundle 清单中重复登记`);
       owners.set(id, bundle.bundleId);
     }
+    if (loaded.has(bundle.bundleId)) {
+      if (bundle.pending) errors.push(`Bundle ${bundle.bundleId} 已落地，须移除清单中的 pending 标记`);
+      const registered = checkUnique(data.bundleRegistrations.get(bundle.bundleId) ?? [], 'id', `Bundle ${bundle.bundleId} 的注册`, errors);
+      if (!bundle.topicIds.some((id) => registered.has(id))) {
+        errors.push(`已加载的 Bundle ${bundle.bundleId} 至少须注册一个归属专题`);
+      }
+      for (const id of registered) {
+        if (!bundle.topicIds.includes(id)) errors.push(`Bundle ${bundle.bundleId} 注册了不属于该包的专题 ${id}`);
+      }
+    }
   }
 
-  const loaded = new Set(data.loadedBundles);
   const domainIds = new Set(data.domains.map((domain) => domain.id));
   for (const entry of indexById.values()) {
     if (!textFields(entry, ['domainId', 'category', 'name', 'enName', 'badge', 'summary'])
@@ -105,7 +119,8 @@ function checkRegistry(data, topicIds, strict, errors) {
     if (!bundleIds.has(entry.bundleId) || owners.get(entry.id) !== entry.bundleId) {
       errors.push(`索引 ${entry.id} 与 Bundle 清单的归属不一致（${entry.bundleId ?? '未声明'}）`);
     }
-    if (loaded.has(entry.bundleId) && !topicIds.has(entry.id)) {
+    const baseline = entry.milestone === 'M0.3' || entry.statusTag === 'extended';
+    if (baseline && loaded.has(entry.bundleId) && !topicIds.has(entry.id)) {
       errors.push(`已加载的 Bundle ${entry.bundleId} 未注册专题 ${entry.id}`);
     }
   }
@@ -139,7 +154,7 @@ function checkRegistry(data, topicIds, strict, errors) {
   }
 }
 
-function checkTopic(topic, errors) {
+function checkTopic(topic, strict, errors) {
   const label = topic.id ?? '未命名专题';
   if (!textFields(topic, ['id', 'name', 'keyTakeaway'])) errors.push(`${label} 缺少 id、name 或 keyTakeaway`);
   const algo = topic.kind === 'algo';
@@ -171,13 +186,26 @@ function checkTopic(topic, errors) {
     }
   }
 
+  const modeKeys = new Set(Array.isArray(topic.submodes) ? topic.submodes.map((mode) => mode?.key) : []);
+  if (topic.pendingSubmodes !== undefined && (!textList(topic.pendingSubmodes)
+      || topic.pendingSubmodes.some((mode) => !modeKeys.has(mode)) || (strict && topic.pendingSubmodes.length))) {
+    errors.push(`${label} 的待实现子模式不符合当前阶段要求`);
+  }
+  if (topic.submodeDetails !== undefined && (!topic.submodeDetails || typeof topic.submodeDetails !== 'object'
+      || Array.isArray(topic.submodeDetails) || Object.keys(topic.submodeDetails).some((mode) => !modeKeys.has(mode)))) {
+    errors.push(`${label} 的子模式详情指向未定义的子模式或格式无效`);
+  }
+  for (const [variant, detail] of codeVariantsFor(topic)) checkCode(topic, variant, detail, errors);
+}
+
+function checkCode(topic, label, detail, errors) {
   const fields = codeFieldsFor(topic);
   if (!fields.length) {
     errors.push(`${label} 的 codePolicy 无效（${topic.codePolicy}）`);
     return;
   }
   for (const language of languages) {
-    const code = topic[language];
+    const code = detail?.[language];
     const prefix = `${label}.${language}`;
     if (!textFields(code, fields)) errors.push(`${prefix} 缺少 ${fields.join(' / ')} 示例`);
     if (!textList(code?.tips)) errors.push(`${prefix} 的 tips 必须为字符串数组`);
@@ -231,7 +259,7 @@ export function check(data, { strict, topic } = {}) {
   else requireSet(topicIds, legacyIds, '存量专题', errors);
 
   const details = data.topics.filter((entry) => entry && (strict || !topic || entry.id === topic));
-  for (const detail of details) checkTopic(detail, errors);
+  for (const detail of details) checkTopic(detail, strict, errors);
   checkMatrices(data, strict, errors);
   const target = topic && !details.length ? `，${topic} 的详情尚未落地` : '';
   return { summary: `检查 ${data.topicIndex.length} 项索引、${details.length} 项专题详情、${data.comparisonMatrices.length} 组矩阵${target}。`, errors };

@@ -122,6 +122,8 @@ export function loadSandbox(root = projectRoot) {
   const registeredBundles = [];
   const algoVisualizers = new Map();
   const visualizers = new Map();
+  const bundleRegistrations = new Map();
+  let currentRegistrations;
   const loadedBundles = [];
   const missingBundles = [];
   const bundleErrors = [];
@@ -129,7 +131,10 @@ export function loadSandbox(root = projectRoot) {
     for (const file of coreScripts) loadIfPresent(`src/js/core/${file}`);
     for (const file of primitiveScripts) loadIfPresent(`src/js/primitives/${file}`);
   }
-  observeRegistration(CSLab, 'registerTopic', (topic) => registeredTopics.set(topic?.id, topic));
+  observeRegistration(CSLab, 'registerTopic', (topic) => {
+    registeredTopics.set(topic?.id, topic);
+    currentRegistrations?.push(topic);
+  });
   observeRegistration(CSLab, 'registerVisualizer', (id, mount) => visualizers.set(id, mount));
 
   if (hasManifest) {
@@ -152,11 +157,15 @@ export function loadSandbox(root = projectRoot) {
       continue;
     }
     if (isFile(path.resolve(root, relative))) {
+      currentRegistrations = [];
       try {
         load(relative);
+        bundleRegistrations.set(bundleId, currentRegistrations);
         loadedBundles.push(bundleId);
       } catch (error) {
         bundleErrors.push(`${bundleId} 加载失败（${relative}） ${error?.message ?? String(error)}`);
+      } finally {
+        currentRegistrations = undefined;
       }
     } else {
       missingBundles.push(bundleId);
@@ -217,7 +226,7 @@ export function loadSandbox(root = projectRoot) {
     domains: valuesOf(CSLab.domains ?? CSLab.getDomains?.()),
     roadmap: CSLab.roadmap ?? null,
     comparisonMatrices: registeredMatrices.length ? registeredMatrices : valuesOf(CSLab.comparisonMatrices),
-    bundles, algoBuilders, algoVisualizers, visualizers,
+    bundles, bundleRegistrations, algoBuilders, algoVisualizers, visualizers,
     hasManifest, legacyFiles, legacyTopicIds, loadedScripts, loadedBundles, missingBundles, bundleErrors,
   };
 }

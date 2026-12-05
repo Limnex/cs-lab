@@ -257,10 +257,12 @@
       filterOptions(Object.assign({ all: '全部状态' }, statusLabels), state.progress) +
       '</select></label></div><div class="topic-cards">' +
       cards.map(function (entry) {
-        var ready = CSLab.getTopicById(entry.id);
+        var detail = CSLab.getTopicById(entry.id);
+        var ready = detail || !CSLab.loader.isDeferredTopic(entry);
+        var partial = detail ? detail.pendingSubmodes?.length : entry.statusTag === 'extended';
         return '<a class="topic-card" href="' + topicHash(entry.id) + '"><span class="topic-card-meta"><span>' +
           esc(entry.code + ' / ' + difficultyLabel(entry)) + '</span><span class="topic-availability' + (ready ? ' ready' : '') + '">' +
-          (ready ? (entry.statusTag === 'extended' && ready.domainId === 'data-structures' ? '已实装 · 待扩展' : '已实装') :
+          (ready ? (partial ? '已实装 · 待扩展' : '已实装') :
             '建设中 · ' + esc(entry.milestone)) + '</span></span><strong>' + esc(entry.name) +
           '</strong><span class="topic-en">' + esc(entry.enName) + '</span><span class="topic-card-summary">' +
           esc(entry.summary) + '</span></a>';
@@ -500,17 +502,13 @@
       (retry ? '<button type="button" class="btn btn-sm" id="retryBundle">重试加载</button>' : '') + '</section>';
   }
 
-  function isPendingLegacyMode(topic, mode) {
-    if (topic.domainId !== 'data-structures') return false;
-    return (topic.id === 'graph' && mode === 'forward-star') || (topic.id === 'hash-table' && mode === 'open-addressing') ||
-      (topic.id === 'min-heap' && mode === 'max');
-  }
-
   function renderTopic(entry, loaded) {
-    var topic = loaded.topic;
-    renderedDetail = topic;
     var mode = effectiveMode(entry);
-    var pendingMode = topic && isPendingLegacyMode(topic, mode);
+    var topic = loaded.topic;
+    var modeDetail = topic?.submodeDetails?.[mode];
+    if (modeDetail) topic = Object.assign({}, topic, modeDetail);
+    renderedDetail = topic;
+    var pendingMode = topic?.pendingSubmodes?.includes(mode);
     var stage = !topic ? pendingMarkup(entry, Boolean(loaded.error)) : pendingMode ?
       pendingMarkup(entry, false, '当前子模式的实验将在对应阶段开放。页面下方保留已有代码与应用场景。') :
       '<section class="card"><div class="section-header"><h2 class="section-title">' +
@@ -531,14 +529,6 @@
         onSubmodeChange: function (submode) { syncSubmode(entry, submode); },
         escapeHtml: esc, createSvgEl: CSLab.createSvgEl
       });
-      if (topic.id === 'graph' && topic.domainId === 'data-structures') {
-        var representation = mode === 'adjacency-matrix' ? 'matrix' : 'list';
-        host.querySelector('[data-rep="' + representation + '"]')?.click();
-        host.addEventListener('click', function (event) {
-          var button = event.target.closest('[data-rep]');
-          if (button) syncSubmode(entry, 'adjacency-' + button.dataset.rep);
-        });
-      }
     } else if (host) {
       host.innerHTML = '<div class="viz-stage">该专题暂无交互演示。</div>';
     }
@@ -568,8 +558,8 @@
     renderTrail(entry);
     function isCurrent() { return current === generation && global.location.hash === routeHash; }
     var loading = retry ? CSLab.loader.retryBundle(entry.bundleId).then(function () {
-      return CSLab.loader.ensureTopic(entry.id, state.submode);
-    }) : CSLab.loader.ensureTopic(entry.id, state.submode);
+      return CSLab.loader.ensureTopic(entry.id);
+    }) : CSLab.loader.ensureTopic(entry.id);
     loading.then(function (data) {
       if (!isCurrent()) return;
       renderTopic(entry, data);
@@ -577,7 +567,9 @@
     }).catch(function (error) {
       if (!isCurrent()) return;
       destroyVisualizer();
-      if (error.code === 'SCRIPT_UNAVAILABLE') renderTopic(entry, { topic: null, error: error });
+      if (error.code === 'SCRIPT_UNAVAILABLE' && CSLab.loader.isDeferredTopic(entry)) {
+        renderTopic(entry, { topic: null, error: error });
+      }
       else renderLoadError(entry, error);
     });
   }
