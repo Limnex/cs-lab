@@ -217,18 +217,19 @@ pwsh -NoProfile -Command "node scripts/verify-all.mjs --only=meta,dag"
 | **M0.2** | Core / Primitives / Registry / Router 升级 | 1. 实现 `loader.js`、`timeline-player.js`、`roadmap-progress.js`、`validator.js`；<br>2. 实现 6 套 `primitives/` 渲染原语；<br>3. 建立 `registry/`（55 专题常驻索引、56 节点 DAG、14 Bundle 清单、对比矩阵骨架）；<br>4. 升级 `router-ui.js` 双视图、`?mode=` 路由与未实装专题优雅占位页。 | • `check-dag.mjs` 校验 56 节点 0 倒置通过；<br>• 存量 14 专题零退化运行；<br>• 点击未实装专题优雅展示“建设中”占位页不报错。 | 已完成（`8bb8f8b`） |
 | **M0.3** | 存量迁入新 Bundle + 清理旧目录 + 基线封板 | 1. 将存量 14 专题迁入 `basic-ds/` 与 `advanced-ds/` 对应 Bundle；<br>2. **立即移除旧 `src/js/modules/data-structures/` 目录**；<br>3. 双击 `index.html` 验证 `file://` 离线懒加载与全流程门禁，打基线标签 `v0.1.0-baseline`。 | • 旧 `data-structures/` 目录已移除；<br>• `file://` 双击首屏与存量 14 专题懒加载零报错；<br>• `verify-all.mjs --stage=progressive` 全绿通过并完成 `v0.1.0-baseline` 封板。 | 已完成（`545c7ff` · `v0.1.0-baseline`） |
 | **M1** | 基础结构补齐 + L1 基础算法 | 1. 补齐与扩展基础数据结构：`T07` 串、`T08` 哈希表（含哈希算法）、`T10` 二叉树、`T12` 图存储三视图（含链式前向星）；<br>2. 完成 15 个基础算法专题：`T13`–`T27`（枚举/模拟递推/高精度/递归分治/简单排序/归并/快排/线性时间排序/前缀和/双指针/滑动窗口/二分/离散化/贪心/DFS+BFS）。 | • 阶段 1–4 路线节点全部可点击交互闭环；<br>• `T12` 三视图同步高亮与 `T13`–`T27` 自定义输入校验无误；<br>• `verify-all.mjs --stage=progressive` 全绿通过（`T01`–`T27` C++/Python 全通过）。 | 已完成（`921ad3f`） |
-| **M2** | 经典图论 + 进阶数据结构核心 | 1. 完成基础阶段剩余图论与堆排序：`T28` 拓扑排序、`T29` 堆排序、`T30` Dijkstra（朴素/堆优化）、`T31` Bellman-Ford/SPFA、`T32` Floyd-Warshall、`T33` Prim/Kruskal；<br>2. 完成进阶数据结构：`T35` 单调栈、`T36` 单调队列、`T39` 树状数组、`T40` 线段树（含 Lazy Tag）、`T41` AVL 树、`T42` 红黑树。 | • 满足 `spec.md` 4.2 节重点交互：`T39` `lowbit`、`T40` 懒标记下传、`T41` LL/RR/LR/RL 旋转、`T42` 红黑变色旋转与黑高校验；<br>• 阶段 5–6 全部专题通过 `verify-all.mjs --stage=progressive`。 | 待启动 |
-| **M3** | 动态规划完整体系 | 完成阶段 7 全部 DP 专题：`T43` DP 基础与记忆化搜索、`T44` 线性 DP、`T45` 背包 DP 体系（01/完全/多重/分组/依赖 5 模式）、`T46` 区间 DP、`T47` 树形 DP、`T48` 状压 DP、`T49` 数位 DP。 | • `S48` 依赖背包跳转 `#topic/knapsack-dp?mode=dependency` 与前置提醒联动准确；<br>• `MatrixTableView` 前驱格联动高亮清晰；<br>• 阶段 7 全部专题通过 `verify-all.mjs --stage=progressive`。 | 待启动 |
+| **M2** | 经典图论 + 进阶数据结构核心 | 1. 完成基础阶段剩余图论与堆排序：`T28` 拓扑排序、`T29` 堆排序、`T30` Dijkstra（朴素/堆优化）、`T31` Bellman-Ford/SPFA、`T32` Floyd-Warshall、`T33` Prim/Kruskal；<br>2. 完成进阶数据结构：`T35` 单调栈、`T36` 单调队列、`T39` 树状数组、`T40` 线段树（含 Lazy Tag）、`T41` AVL 树、`T42` 红黑树。 | • 满足 `spec.md` 4.2 节重点交互：`T39` `lowbit`、`T40` 懒标记下传、`T41` LL/RR/LR/RL 旋转、`T42` 红黑变色旋转与黑高校验；<br>• 阶段 5–6 全部专题通过 `verify-all.mjs --stage=progressive`。 | 已完成（`11bdd65`、`be40ee3`、`cb922d5`） |
+| **M3** | 动态规划完整体系 | 完成阶段 7 全部 DP 专题：`T43` DP 基础与记忆化搜索、`T44` 线性 DP、`T45` 背包 DP 体系（01/完全/多重/分组/依赖 5 模式）、`T46` 区间 DP、`T47` 树形 DP、`T48` 状压 DP、`T49` 数位 DP。 | • `S48` 依赖背包跳转 `#topic/knapsack-dp?mode=dependency` 与前置提醒联动准确；<br>• `MatrixTableView` 前驱格联动高亮清晰；<br>• 阶段 7 全部专题通过 `verify-all.mjs --stage=progressive`。 | 已完成（`fee3f22`、`848a745`） |
 | **M4** | 进阶字符串、高级图论与全量收口验收 | 1. 完成阶段 8：`T50` KMP、`T51` 字符串哈希、`T52` Manacher、`T53` LCA、`T54` 强连通分量（Tarjan）、`T55` 二分图匹配（匈牙利算法）；<br>2. 完善总览页 5 组横向对比矩阵终版；<br>3. 执行全量人工走查（深浅主题、移动端、无障碍双通道、离线断网）。 | • 55 个专题、14 个 Bundle 100% 实装交付；<br>• `verify-all.mjs --strict` 全量 0 错误退出；<br>• 逐项通过 [spec.md](file:///d:/Projects/Code/cs-lab/docs/spec.md) `AC-01`–`AC-09` 验收。 | 待启动 |
 
-### 6.1 当前开发进度快照（截至 `main@921ad3f`）
-- **已落地 Bundle（9 / 14）**：
+### 6.1 当前开发进度快照（截至 `main@848a745`）
+- **已落地 Bundle（13 / 14）**：
   - `basic-ds/`（3/3 完整实装）：`linear.bundle.js`（`T01`–`T06`，`T05` 整合普通/循环队列并保留兼容跳转）、`string-hash.bundle.js`（`T07`、`T08`）、`tree-graph.bundle.js`（`T09`–`T12`）；
-  - `basic-algo/`（4/4 已建包，含 M1 专题）：`foundations.bundle.js`（`T13`–`T16`）、`sorting.bundle.js`（`T17`–`T20`；`T29` 待 M2）、`linear-tech.bundle.js`（`T21`–`T26`）、`graph-basic.bundle.js`（`T27`；`T28`、`T30`–`T33` 待 M2）；
-  - `advanced-ds/`（2/4 存量已迁入）：`heap-mono.bundle.js`（`T34`；`T35`–`T36` 待 M2）、`dsu-trie.bundle.js`（`T37`、`T38`）。
-- **已实装专题（30 / 55）**：`T01`–`T27` 以及存量 `T34`、`T37`、`T38`（剩余 25 个专题与 5 个待建 Bundle 在 `bundles-manifest.js` 保持 `pending: true`，前端优雅展示“建设中”占位页）。
-- **最近一次自动化门禁实测（`main@921ad3f`）**：`node scripts/verify-all.mjs --stage=progressive` 四项全绿——`meta`（55 索引 / 30 详情 / 5 矩阵）、`dag`（56 节点 0 倒置）、`smoke`（94/94 段 C++17 与 Python 3.9+ 通过）、`frames`（15 生成器 / 96 预设通过）；Edge `file://` 离线走查 21 条 M1 路由 + 2 条待建路由 + 深色主题与窄屏布局 0 报错。
-- **下一步待推进**：按 **M2 → M3 → M4** 依次补齐剩余 25 个专题并完成 `--strict` 全量验收。
+  - `basic-algo/`（4/4 完整实装）：`foundations.bundle.js`（`T13`–`T16`）、`sorting.bundle.js`（`T17`–`T20`、`T29`）、`linear-tech.bundle.js`（`T21`–`T26`）、`graph-basic.bundle.js`（`T27`、`T28`、`T30`–`T33`）；
+  - `advanced-ds/`（4/4 完整实装）：`heap-mono.bundle.js`（`T34` 含小顶堆/大顶堆切换、`T35`、`T36`）、`dsu-trie.bundle.js`（`T37`、`T38`）、`range-tree.bundle.js`（`T39`、`T40`）、`balanced-bst.bundle.js`（`T41`、`T42`）；
+  - `advanced-algo/`（2/3 已落地）：`dp-core.bundle.js`（`T43`–`T45`）、`dp-complex.bundle.js`（`T46`–`T49`）；`string-graph-adv.bundle.js`（`T50`–`T55`）待 M4。
+- **已实装专题（49 / 55）**：`T01`–`T49`（剩余 `T50`–`T55` 共 6 个专题与 `adv-algo-str-graph` 在 `bundles-manifest.js` 保持 `pending: true`，前端优雅展示“建设中”占位页）。
+- **最近一次自动化门禁实测（`main@848a745`）**：`node scripts/verify-all.mjs --stage=progressive` 四项全绿——`meta`（55 索引 / 49 详情 / 5 矩阵）、`dag`（56 节点 0 倒置）、`smoke`（136/136 段 C++17 与 Python 3.9+ 通过）、`frames`（28 生成器 / 172 预设通过）；M2/M3 各分支合入前均已在 Edge `file://` 离线环境下完成主题、窄屏与交互验证。
+- **下一步待推进**：按 **M4** 补齐剩余 6 个专题（`T50`–`T55`）并完成 `--strict` 与 `AC-01`–`AC-09` 全量验收。
 
 ---
 
