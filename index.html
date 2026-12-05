@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CS Lab · 编程知识交互实验室</title>
+  <link rel="stylesheet" href="src/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <button id="sidebarToggleBtn" class="icon-btn mobile-only" type="button" aria-label="切换导航菜单" title="切换菜单">
+        <span class="hamburger-icon">☰</span>
+      </button>
+      <a href="#overview" id="brandHomeLink" class="brand">
+        <span class="brand-logo" aria-hidden="true">{ }</span>
+        <span class="brand-text">
+          <strong>CS Lab</strong>
+          <small>编程知识交互实验室</small>
+        </span>
+      </a>
+      <nav id="domainTabs" class="domain-tabs" aria-label="知识领域导航"></nav>
+    </div>
+
+    <div class="topbar-right">
+      <button id="themeToggleBtn" class="btn btn-ghost" type="button" title="切换浅色/深色主题">
+        <span id="themeIcon" aria-hidden="true">🌙</span>
+        <span id="themeLabel">深色</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+    <aside id="sidebar" class="sidebar" aria-label="知识点目录">
+      <div class="sidebar-search">
+        <span class="search-icon" aria-hidden="true">🔍</span>
+        <input
+          id="topicSearch"
+          type="search"
+          placeholder="搜索结构、英文名或关键词..."
+          autocomplete="off"
+        />
+        <button id="clearSearchBtn" class="clear-search-btn hidden" type="button" aria-label="清空搜索">×</button>
+      </div>
+
+      <div class="sidebar-overview-wrap">
+        <button id="overviewNavBtn" class="nav-overview-btn active" type="button">
+          <span class="nav-item-icon">🧭</span>
+          <span class="nav-item-text">横向对比与选型指南</span>
+          <span class="nav-count-badge" id="topicCountBadge">14</span>
+        </button>
+      </div>
+
+      <nav id="sidebarNav" class="sidebar-nav"></nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-footer-title">离线多文件架构 · 零外部依赖</div>
+        <div class="sidebar-footer-sub">已预留 <code>modules/</code> 扩展位，后续可平滑接入算法、网络、操作系统等内容。</div>
+      </div>
+    </aside>
+
+    <main id="workspace" class="workspace" tabindex="-1">
+      <div class="loading-placeholder">正在加载 CS Lab 交互实验室...</div>
+    </main>
+  </div>
+
+  <!-- 核心引擎 -->
+  <script src="src/js/core/app-core.js"></script>
+
+  <!-- 数据结构模块：知识内容与 C++/Python 实现 -->
+  <script src="src/js/modules/data-structures/data-linear.js"></script>
+  <script src="src/js/modules/data-structures/data-nonlinear.js"></script>
+
+  <!-- 数据结构模块：交互可视化引擎 -->
+  <script src="src/js/modules/data-structures/viz-linear.js"></script>
+  <script src="src/js/modules/data-structures/viz-tree.js"></script>
+  <script src="src/js/modules/data-structures/viz-hash-graph.js"></script>
+
+  <!-- 通用外壳与路由渲染 -->
+  <script src="src/js/core/router-ui.js"></script>
+</body>
+</html>
