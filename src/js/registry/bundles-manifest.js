@@ -15,7 +15,7 @@
     {bundleId: "adv-ds-heap-mono", scriptPath: "src/js/modules/advanced-ds/heap-mono.bundle.js", topicIds: ["min-heap","monotonic-stack","monotonic-queue"]},
     {bundleId: "adv-ds-dsu-trie", scriptPath: "src/js/modules/advanced-ds/dsu-trie.bundle.js", topicIds: ["union-find","trie"]},
     {bundleId: "adv-ds-range-tree", scriptPath: "src/js/modules/advanced-ds/range-tree.bundle.js", topicIds: ["fenwick-tree","segment-tree"]},
-    {bundleId: "adv-ds-balanced-bst", scriptPath: "src/js/modules/advanced-ds/balanced-bst.bundle.js", pending: true, topicIds: ["avl-tree","red-black-tree"]},
+    {bundleId: "adv-ds-balanced-bst", scriptPath: "src/js/modules/advanced-ds/balanced-bst.bundle.js", topicIds: ["avl-tree","red-black-tree"]},
     {bundleId: "adv-algo-dp-core", scriptPath: "src/js/modules/advanced-algo/dp-core.bundle.js", pending: true, topicIds: ["dp-basics","linear-dp","knapsack-dp"]},
     {bundleId: "adv-algo-dp-complex", scriptPath: "src/js/modules/advanced-algo/dp-complex.bundle.js", pending: true, topicIds: ["interval-dp","tree-dp","bitmask-dp","digit-dp"]},
     {bundleId: "adv-algo-str-graph", scriptPath: "src/js/modules/advanced-algo/string-graph-adv.bundle.js", pending: true, topicIds: ["kmp","string-hash","manacher","lca","scc","bipartite-matching"]}
