@@ -459,7 +459,9 @@
   function copyText(text) {
     var str = String(text || '');
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-      return navigator.clipboard.writeText(str).catch(function () {
+      return navigator.clipboard.writeText(str).then(function () {
+        return true;
+      }).catch(function () {
         return fallbackCopy(str);
       });
     }
@@ -478,7 +480,7 @@
       ta.select();
       var ok = document.execCommand('copy');
       document.body.removeChild(ta);
-      return ok;
+      return Boolean(ok);
     } catch (e) {
       return false;
     }
