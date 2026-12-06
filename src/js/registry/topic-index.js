@@ -49,7 +49,7 @@
     },
     {
       id: "hash-table", code: "T08", domainId: "basic-ds", category: "串与哈希", kind: "ds", difficulty: "L1",
-      name: "哈希表与哈希算法", enName: "Hash Table", aliases: ["Hash","哈希算法","散列表","字典"], badge: "待扩展",
+      name: "哈希表与哈希算法", enName: "Hash Table", aliases: ["Hash","哈希算法","散列表","字典"], badge: "已扩展",
       summary: "常见哈希函数（除留余数/多项式）、链地址法与开放寻址法冲突解决、负载因子与扩容",
       submodes: [{"key":"chaining","label":"链地址法"},{"key":"open-addressing","label":"开放寻址法"}],
       codePolicy: "stdlib", bundleId: "basic-ds-str-hash", statusTag: "extended", milestone: "M1"
@@ -74,7 +74,7 @@
     },
     {
       id: "graph", code: "T12", domainId: "basic-ds", category: "树与图", kind: "ds", difficulty: "L1",
-      name: "图的存储", enName: "Graph Storage", aliases: ["邻接表","邻接矩阵","链式前向星","head","to","nxt"], badge: "待扩展",
+      name: "图的存储", enName: "Graph Storage", aliases: ["邻接表","邻接矩阵","链式前向星","head","to","nxt"], badge: "已扩展",
       summary: "邻接矩阵、邻接表、链式前向星（head/to/nxt/w）三视图同步对比（有向/无向/带权）",
       submodes: [{"key":"adjacency-list","label":"邻接表","difficulty":"L2"},{"key":"adjacency-matrix","label":"邻接矩阵","difficulty":"L1"},{"key":"forward-star","label":"链式前向星","difficulty":"L3"}],
       codePolicy: "template-only", bundleId: "basic-ds-tree-graph", statusTag: "extended", milestone: "M1"
