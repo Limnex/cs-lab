@@ -259,7 +259,7 @@
       cards.map(function (entry) {
         var detail = CSLab.getTopicById(entry.id);
         var ready = detail || !CSLab.loader.isDeferredTopic(entry);
-        var partial = detail ? detail.pendingSubmodes?.length : entry.statusTag === 'extended';
+        var partial = Boolean(detail?.pendingSubmodes?.length);
         return '<a class="topic-card" href="' + topicHash(entry.id) + '"><span class="topic-card-meta"><span>' +
           esc(entry.code + ' / ' + difficultyLabel(entry)) + '</span><span class="topic-availability' + (ready ? ' ready' : '') + '">' +
           (ready ? (partial ? '已实装 · 待扩展' : '已实装') :

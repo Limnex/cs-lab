@@ -70,7 +70,9 @@
   }
 
   function isDeferredTopic(index) {
-    // 待扩展专题已有 M0.3 实验，仍需注册存量详情。
+    var bundle = bundles.get(index.bundleId);
+    if (bundle) return bundle.manifest.pending === true;
+    // 未登记 Bundle 时，沿用原有阶段与扩展状态判定。
     return Boolean(index.milestone) && index.milestone !== 'M0.3' && index.statusTag !== 'extended';
   }
 
