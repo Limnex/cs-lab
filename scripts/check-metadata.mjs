@@ -168,6 +168,17 @@ function checkTopic(topic, strict, errors) {
       if (!textFields(scenario, ['title', 'tag', 'why', 'example'])) errors.push(`${label} 的场景 ${i + 1} 缺少必填字段`);
     }
   }
+  if (topic.lesson !== undefined) {
+    const lesson = topic.lesson;
+    if (!nonBlank(lesson?.concept) ||
+        !Array.isArray(lesson.implementations) || lesson.implementations.length < 2 ||
+        !lesson.implementations.every((row) => textFields(row, ['name', 'cost', 'tradeoff'])) ||
+        !textFields(lesson.exercise, ['title', 'prompt']) || !textList(lesson.exercise.steps, 2) ||
+        !Array.isArray(lesson.checks) || !lesson.checks.length ||
+        !lesson.checks.every((row) => textFields(row, ['question', 'answer']))) {
+      errors.push(`${label} 的专题讲解缺少概念、实现对照、例题或自测`);
+    }
+  }
   if (!textList(topic.pitfalls, 2)) errors.push(`${label} 至少需要 2 条非空易错点`);
   if (algo && (!Array.isArray(topic.presets) || topic.presets.length < 3)) {
     errors.push(`${label} 至少需要 3 组算法预设`);

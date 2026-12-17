@@ -475,6 +475,20 @@
     });
   }
 
+  function guidedLesson(lesson) {
+    if (!lesson) return '';
+    return '<section class="card guided-lesson"><h2 class="section-title">专题讲解</h2>' +
+      '<p>' + esc(lesson.concept) + '</p><div class="api-table-wrap"><table class="api-table">' +
+      '<caption>实现对照</caption><thead><tr><th scope="col">存储实现</th><th scope="col">入队 / 出队</th>' +
+      '<th scope="col">适用条件和代价</th></tr></thead><tbody>' + lesson.implementations.map(function (row) {
+        return '<tr><th scope="row">' + esc(row.name) + '</th><td>' + esc(row.cost) + '</td><td>' + esc(row.tradeoff) + '</td></tr>';
+      }).join('') + '</tbody></table></div><h3>' + esc(lesson.exercise.title) + '</h3><p>' + esc(lesson.exercise.prompt) +
+      '</p><ol>' + lesson.exercise.steps.map(function (step) { return '<li>' + esc(step) + '</li>'; }).join('') +
+      '</ol><h3>自测</h3>' + lesson.checks.map(function (check) {
+        return '<details class="micro-tip"><summary>' + esc(check.question) + '</summary><p>' + esc(check.answer) + '</p></details>';
+      }).join('') + '</section>';
+  }
+
   function scenarios(topic) {
     return '<section class="card"><h2 class="section-title">常见应用场景</h2><div class="scenarios-grid">' +
       (topic.scenarios || []).map(function (item) {
@@ -514,7 +528,7 @@
       '<section class="card"><div class="section-header"><h2 class="section-title">' +
       (entry.kind === 'algo' ? '算法交互实验' : '交互演示与存储原理') + '</h2>' + playbackMarkup() +
       '</div><div id="vizMountHost"></div></section>';
-    workspace.innerHTML = '<div id="topicTrail"></div>' + renderTips(entry, topic) + topicIntro(entry, topic) + stage +
+    workspace.innerHTML = '<div id="topicTrail"></div>' + renderTips(entry, topic) + topicIntro(entry, topic) + guidedLesson(topic?.lesson) + stage +
       (topic ? '<section class="card"><h2 class="section-title">C++ 与 Python 实现</h2><div id="codeControls" class="code-controls"></div>' +
         '<div id="codeGridHost"></div></section>' + scenarios(topic) : '') +
       topicMatrices(entry) + '<div id="topicRouteFooter"></div>';

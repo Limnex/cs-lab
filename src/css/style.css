@@ -2095,3 +2095,8 @@ button, input, select {
 @media (prefers-reduced-motion: reduce) {
   .viz-tree-node, .sidebar { transition: none; }
 }
+
+.guided-lesson > p, .guided-lesson li { line-height: 1.7; }
+.guided-lesson h3 { margin-top: 16px; }
+.guided-lesson table caption { text-align: left; padding: 8px 0; font-weight: 700; }
+.guided-lesson table th[scope="row"] { text-align: left; }

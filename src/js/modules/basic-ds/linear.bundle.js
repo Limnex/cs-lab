@@ -785,14 +785,37 @@ if __name__ == "__main__":
       kind: 'ds',
       codePolicy: 'stdlib',
       bundleId: 'basic-ds-linear',
-      memoryModel: '逻辑上像单行排队通道。如果直接用固定长度的一维顺序数组实现普通队列：front 指向队头，rear 指向下一个空位。每次出队 front++、入队 rear++，两个指针只增不减。很快就会发生“假溢出”——数组前面明明空出了大量位置，但 rear 已经顶到数组右边界无法再入队！这正是工程中必须引入“循环队列”或链式队列的原因。',
+      memoryModel: '这里用固定大小的连续数组，front 是队头下标，rear 是下次写入下标。出队后 front 加 1，入队后 rear 加 1，元素不搬家。如果 rear 到达数组末尾，即使左边有空位也无法入队。这是该实现的假溢出，不是 FIFO 的限制。',
+      lesson: {
+        concept: '队列是线性逻辑结构，约定从队尾入队、从队头出队，先入先出（FIFO）。查看队头不删除元素。FIFO 规定出队顺序，不规定元素必须连续存放。',
+        implementations: [
+          { name: '顺序数组（下标只向前）', cost: 'O(1) / O(1)', tradeoff: '固定容量，出队不搬移；rear 到数组末尾后无法复用左侧空槽。适合观察假溢出。' },
+          { name: '循环数组（固定容量）', cost: 'O(1) / O(1)', tradeoff: '预分配数组，取模复用空槽；达到真实容量仍须拒绝或等待，不能悄悄丢弃任务。' },
+          { name: '单链表（保留头尾）', cost: 'O(1) / O(1) 指针操作', tradeoff: '按需增加节点，没有固定数组槽位；每个节点要另存 next，通常还需要分配内存。' }
+        ],
+        exercise: {
+          title: '例题：用 3 个槽位处理打印任务',
+          prompt: '任务 A、B、C 依次入队，A 打完后 D 到达。要求按到达顺序处理剩下的任务，不丢任务。哪种实现能接收 D？例题单独用容量 3，下面实验的预设容量可能不同。',
+          steps: [
+            '与实现无关的逻辑状态：出队前是 [A, B, C]，A 出队后是 [B, C]。若 D 入队成功，处理顺序必须是 B、C、D。',
+            '顺序数组：槽位从 [A, B, C] 变成 [空, B, C]，front = 1、rear = 3。rear 停在数组外，D 入队失败，虽然下标 0 空着。',
+            '循环数组：填满时 rear 已绕回下标 0。A 出队后写入 D，槽位变为 [D, B, C]，front = 1、rear = 1、size = 3。物理顺序和逻辑顺序不同。',
+            '链式队列：把头节点从 A 移到 B，再把 D 节点接到 C 后面，尾指针改为 D。无需搬移 B、C，也不需要空数组槽位。'
+          ]
+        },
+        checks: [
+          { question: '1. 数组内容是 [D, B, C]、front = 1 时，下一项是谁？', answer: 'B。front 指向下标 1。物理上排在第 0 格的 D 是最后入队的，所以最后取出。' },
+          { question: '2. 循环数组中 front == rear 一定为空吗？', answer: '不一定。用计数法时，size == 0 是空，size == capacity 是满；两种情况都可能头尾下标相等。' },
+          { question: '3. 链式队列出队后变空，两个指针该怎么更新？', answer: 'front 和 rear 都应置空。下次入队同时设置头、尾指针；不要把节点接在刚删除的尾节点后。' }
+        ]
+      },
       complexity: {
         access: { text: '仅队头 O(1)', level: 'ok' },
         search: { text: 'O(n)', level: 'warn' },
         insert: { text: 'O(1)', level: 'good' },
         delete: { text: 'O(1)', level: 'good' },
         space: { text: 'O(n)', level: 'ok' },
-        note: '若使用 Python 普通 list.pop(0) 出队会变成 O(n)，必须用 collections.deque。'
+        note: '复杂度对应这里的头尾下标操作。Python 的 list.pop(0) 会移动剩余元素，通常用 collections.deque.popleft()。'
       },
       cpp: {
         header: '#include <queue>',
@@ -960,12 +983,24 @@ if __name__ == "__main__":
         { title: '操作系统进程就绪队列', tag: '操作系统', why: '先来先服务（FCFS）及时间片轮转调度的核心排队结构。', example: 'CPU 调度队列、网络数据包接收缓冲。' },
         { title: '限流与滑动请求统计', tag: '高并发', why: '只关心最近 N 秒内的请求时间戳，过期的从队头直接踢掉。', example: 'API 接口滑动窗口限流器（每秒最多 100 次请求）。' }
       ],
-      keyTakeaway: '先来先办（FIFO），但用定长普通数组实现会遇“假溢出”，实战务必用循环队列或 deque。',
+      keyTakeaway: 'FIFO 是操作规则。顺序数组只移动下标会假溢出，循环数组可复用槽位，链表可以按需增加节点。',
       pitfalls: [
         'Python 里直接写 q = [] 然后 q.pop(0)，数据上万后性能暴跌。',
         '链式队列当最后一个元素出队时，忘记同时把 rear 指针置空，导致悬空野指针。'
       ],
       submodeDetails: {
+        linked: {
+          summary: '维护头指针和尾指针，头部出队、尾部入队。链表中各节点不必连续存放。',
+          memoryModel: 'front 指向队头节点，rear 指向最后一个节点（不是下一个空位）。非空时给旧尾节点的 next 接上新节点，再更新 rear；出队时让 front 指向下一个节点。',
+          complexity: {
+            access: { text: '仅队头 O(1)', level: 'ok' },
+            search: { text: 'O(n)', level: 'warn' },
+            insert: { text: 'O(1)', level: 'good' },
+            delete: { text: 'O(1)', level: 'good' },
+            space: { text: 'O(n)', level: 'ok' },
+            note: '入队、出队操作只改常数个链接，不计内存分配器的耗时。'
+          }
+        },
         circular: {
           summary: '把固定长度的数组在逻辑上首尾相接成圆环，通过取模运算 (index + 1) % capacity 复用出队后腾出的前端空间，彻底解决假溢出。',
           memoryModel: '底层仍是一段固定大小的连续数组（容量为 cap）。通过取模公式让 front 和 rear 指针走到末尾后自动绕回下标 0。为区分“队空”与“队满”（两种情况如果不处理都会满足 front == rear），工程上最经典有两种做法：1) 预留 1 个空位不存数据，以 (rear + 1) % cap == front 判定队满；2) 额外维护一个整数计数器 size（size == 0 为空，size == cap 为满），所有 cap 个槽位全可利用。',
@@ -1380,6 +1415,58 @@ if __name__ == "__main__":
       ]
     }
   ].forEach(function (topic) {
+    if (topic.id === 'queue') {
+      var linked = topic.submodeDetails.linked;
+      linked.cpp = topic.cpp; // 普通队列的 C++ 手写示例已经使用头尾指针。
+      linked.python = Object.assign({}, topic.python, {
+        customCode: `class Node:
+    def __init__(self, value):
+        self.value = value
+        self.next = None
+
+
+class LinkedQueue:
+    def __init__(self):
+        self.front = None
+        self.rear = None
+
+    def enqueue(self, value):
+        node = Node(value)
+        if self.rear is None:
+            self.front = node
+        else:
+            self.rear.next = node
+        self.rear = node
+
+    def dequeue(self):
+        if self.front is None:
+            raise IndexError("queue is empty")
+        value = self.front.value
+        self.front = self.front.next
+        if self.front is None:
+            self.rear = None
+        return value
+
+
+if __name__ == "__main__":
+    queue = LinkedQueue()
+    for task in ("A", "B", "C"):
+        queue.enqueue(task)
+    assert queue.dequeue() == "A"
+    queue.enqueue("D")
+    assert [queue.dequeue() for _ in range(3)] == ["B", "C", "D"]
+    assert queue.front is None and queue.rear is None
+    try:
+        queue.dequeue()
+    except IndexError:
+        pass
+    else:
+        raise AssertionError("空队列应拒绝出队")
+    queue.enqueue("E")
+    assert queue.front is queue.rear
+    assert queue.dequeue() == "E"`
+      });
+    }
     CSLab.registerTopic(topic);
   });
 
@@ -2744,8 +2831,101 @@ if __name__ == "__main__":
     return { destroy: function () { runner.destroy(); } };
   }
 
+  function mountLinkedQueue(host, helpers) {
+    var front = null;
+    var rear = null;
+    var log = '试着清空队列，再重新入队。观察两个指针如何变化。';
+    host.innerHTML =
+      '<div class="viz-toolbar"><div class="viz-toolbar-group">' +
+      '<input id="linkedQueueValue" class="input-sm" type="text" value="D" maxlength="12" aria-label="入队值" style="width:84px;" />' +
+      '<button id="linkedQueueEnq" class="btn btn-primary btn-sm" type="button">入队 enqueue</button>' +
+      '<button id="linkedQueueDeq" class="btn btn-danger btn-sm" type="button">出队 dequeue</button>' +
+      '<button id="linkedQueuePeek" class="btn btn-sm" type="button">查看队头</button>' +
+      '<button id="linkedQueueReset" class="btn btn-sm" type="button">重置</button></div></div>' +
+      '<div id="linkedQueueStage" class="viz-stage"></div><p id="linkedQueueLog" class="viz-step-log" role="status"></p>';
+    var input = host.querySelector('#linkedQueueValue');
+    var stage = host.querySelector('#linkedQueueStage');
+    var output = host.querySelector('#linkedQueueLog');
+
+    function append(value) {
+      var node = { value: value, next: null };
+      if (rear) rear.next = node;
+      else front = node;
+      rear = node;
+    }
+
+    function items() {
+      var list = [];
+      for (var node = front; node; node = node.next) list.push(node.value);
+      return list;
+    }
+
+    function refill(values) {
+      front = rear = null;
+      values.forEach(append);
+    }
+
+    function render() {
+      var values = items();
+      stage.innerHTML = '<div class="viz-subpanel-title">逻辑出队顺序（队头 → 队尾）</div><p>' +
+        (values.length ? CSLab.escapeHtml(values.join(' → ')) : '空队列') + '</p>' +
+        '<div class="viz-subpanel-title">节点链接（展示链接关系，不代表连续内存）</div>' +
+        (values.length ? '<div class="mem-grid">' + values.map(function (value, i) {
+          var tag = i === 0 ? 'front' : '';
+          if (i === values.length - 1) tag += tag ? ' / rear' : 'rear';
+          return '<div class="mem-cell"><div class="mem-idx">' + tag + '</div><div class="mem-val">' +
+            CSLab.escapeHtml(value) + '</div><div class="mem-addr">' + (i === values.length - 1 ? 'next → null' : 'next →') + '</div></div>';
+        }).join('') + '</div>' : '<p><code>front = null</code>，<code>rear = null</code>。</p>');
+      output.textContent = log;
+    }
+
+    var runner = helpers.createRunner({
+      capture: function () { return { values: items(), log: log }; },
+      restore: function (s) { refill(s.values); log = s.log; render(); }
+    });
+
+    host.querySelector('#linkedQueueEnq').addEventListener('click', function () {
+      var value = input.value.trim();
+      if (!value) { log = '先输入一个值。'; render(); return; }
+      runner.recordInstant(function () {
+        var wasEmpty = !front;
+        append(value);
+        log = wasEmpty ? '原队列为空，front 和 rear 都指向新节点 ' + value + '。' :
+          '让旧尾节点的 next 指向 ' + value + '，再更新 rear。';
+        render();
+      });
+    });
+    host.querySelector('#linkedQueueDeq').addEventListener('click', function () {
+      if (!front) { log = '队列为空，不能出队。'; render(); return; }
+      runner.recordInstant(function () {
+        var value = front.value;
+        front = front.next;
+        if (!front) rear = null;
+        log = '出队：' + value + '。' + (front ? 'front 移到 ' + front.value + '。' : '队列已清空，front 和 rear 都置空。');
+        render();
+      });
+    });
+    host.querySelector('#linkedQueuePeek').addEventListener('click', function () {
+      log = front ? '队头是 ' + front.value + '，查看不会删除节点。' : '队列为空，没有队头。';
+      render();
+    });
+    host.querySelector('#linkedQueueReset').addEventListener('click', function () {
+      runner.start();
+      refill(['A', 'B', 'C']);
+      input.value = 'D';
+      log = '已重置；试着清空队列，再重新入队。';
+      render();
+    });
+
+    refill(['A', 'B', 'C']);
+    render();
+    return { destroy: function () { runner.destroy(); } };
+  }
+
   CSLab.registerVisualizer('queue', function (host, helpers) {
-    return helpers.initialSubmode === 'circular' ? mountCircularQueue(host, helpers) : mountLinearQueue(host, helpers);
+    if (helpers.initialSubmode === 'circular') return mountCircularQueue(host, helpers);
+    if (helpers.initialSubmode === 'linked') return mountLinkedQueue(host, helpers);
+    return mountLinearQueue(host, helpers);
   });
 
   // ==================== 7. 双向队列 ====================
