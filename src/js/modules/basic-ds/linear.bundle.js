@@ -855,60 +855,61 @@ int main() {
         customCode:
 `#include <cassert>
 #include <stdexcept>
+#include <vector>
 
-struct QNode {
-    int val;
-    QNode* next;
-    QNode(int v) : val(v), next(nullptr) {}
-};
-
-// 链式队列：不会产生假溢出
-class LinkedQueue {
-    QNode* front_ = nullptr;
-    QNode* rear_ = nullptr;
+class LinearArrayQueue {
+    std::vector<int> buf_;
+    int capacity_;
+    int front_ = 0; // 队头下标
+    int rear_ = 0;  // 下次写入的下标
 
 public:
-    ~LinkedQueue() {
-        while (front_) {
-            QNode* tmp = front_;
-            front_ = front_->next;
-            delete tmp;
-        }
+    explicit LinearArrayQueue(int capacity) : capacity_(capacity) {
+        if (capacity <= 0) throw std::invalid_argument("capacity must be positive");
+        buf_.resize(capacity);
     }
 
-    void enqueue(int val) {
-        QNode* node = new QNode(val);
-        if (!rear_) {
-            front_ = rear_ = node;
-        } else {
-            rear_->next = node;
-            rear_ = node;
-        }
+    void enqueue(int value) {
+        if (rear_ == capacity_) throw std::overflow_error("rear reached array end");
+        buf_[rear_] = value;
+        ++rear_; // 下标只向前走，不绕回
     }
 
     int dequeue() {
-        if (!front_) throw std::runtime_error("Queue is empty");
-        QNode* tmp = front_;
-        int v = tmp->val;
-        front_ = front_->next;
-        if (!front_) rear_ = nullptr; // 最后一个元素出队时重置 rear
-        delete tmp;
-        return v;
+        if (front_ == rear_) throw std::out_of_range("queue is empty");
+        const int value = buf_[front_];
+        ++front_; // 出队不搬移后面的元素
+        return value;
     }
 };
 
 int main() {
-    LinkedQueue queue;
-    queue.enqueue(10);
-    queue.enqueue(20);
-    const int first = queue.dequeue();
-    const int second = queue.dequeue();
-    assert(first == 10 && second == 20);
+    LinearArrayQueue q(3);
+    q.enqueue(10);
+    q.enqueue(20);
+    q.enqueue(30);
+    const int first = q.dequeue();
+    assert(first == 10);
 
-    queue.enqueue(30);  // 清空后重新入队，检验尾指针重置。
-    const int afterRefill = queue.dequeue();
-    assert(afterRefill == 30);
-    return 0;
+    // 此时左端空出一个槽位，但 rear_ 仍等于容量。
+    bool falseOverflow = false;
+    try {
+        q.enqueue(40);
+    } catch (const std::overflow_error&) {
+        falseOverflow = true;
+    }
+    assert(falseOverflow);
+
+    const int second = q.dequeue();
+    const int third = q.dequeue();
+    assert(second == 20 && third == 30);
+    bool emptyRejected = false;
+    try {
+        q.dequeue();
+    } catch (const std::out_of_range&) {
+        emptyRejected = true;
+    }
+    assert(emptyRejected);
 }`
       },
       python: {
@@ -1417,7 +1418,66 @@ if __name__ == "__main__":
   ].forEach(function (topic) {
     if (topic.id === 'queue') {
       var linked = topic.submodeDetails.linked;
-      linked.cpp = topic.cpp; // 普通队列的 C++ 手写示例已经使用头尾指针。
+      linked.cpp = Object.assign({}, topic.cpp, {
+        customCode:
+`#include <cassert>
+#include <stdexcept>
+
+struct QNode {
+    int val;
+    QNode* next;
+    QNode(int v) : val(v), next(nullptr) {}
+};
+
+// 链式队列：不会产生假溢出
+class LinkedQueue {
+    QNode* front_ = nullptr;
+    QNode* rear_ = nullptr;
+
+public:
+    ~LinkedQueue() {
+        while (front_) {
+            QNode* tmp = front_;
+            front_ = front_->next;
+            delete tmp;
+        }
+    }
+
+    void enqueue(int val) {
+        QNode* node = new QNode(val);
+        if (!rear_) {
+            front_ = rear_ = node;
+        } else {
+            rear_->next = node;
+            rear_ = node;
+        }
+    }
+
+    int dequeue() {
+        if (!front_) throw std::runtime_error("Queue is empty");
+        QNode* tmp = front_;
+        int v = tmp->val;
+        front_ = front_->next;
+        if (!front_) rear_ = nullptr; // 最后一个元素出队时重置 rear
+        delete tmp;
+        return v;
+    }
+};
+
+int main() {
+    LinkedQueue queue;
+    queue.enqueue(10);
+    queue.enqueue(20);
+    const int first = queue.dequeue();
+    const int second = queue.dequeue();
+    assert(first == 10 && second == 20);
+
+    queue.enqueue(30);  // 清空后重新入队，检验尾指针重置。
+    const int afterRefill = queue.dequeue();
+    assert(afterRefill == 30);
+    return 0;
+}`
+      });
       linked.python = Object.assign({}, topic.python, {
         customCode: `class Node:
     def __init__(self, value):
