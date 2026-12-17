@@ -187,8 +187,8 @@ if __name__ == "__main__":
       scenarios: [
         { title: '图像像素矩阵与音频帧缓冲', tag: '多媒体', why: '连续内存布局让 CPU 缓存预取命中率极高，逐像素/采样点遍历速度最快。', example: 'OpenCV 图像帧缓冲、Web Audio 音频采样数组。' },
         { title: '动态列表与分页结果缓存', tag: '业务开发', why: '大多数业务数据主要在尾部追加并按索引渲染，随机读取 O(1)。', example: '商品列表缓存、聊天消息本地列表存储。' },
-        { title: '构建其它高级结构的基础底座', tag: '底层基石', why: '栈、循环队列、二叉堆、哈希表桶数组底层都优先依赖连续数组。', example: 'C++ std::stack 默认底层封装的是 deque/vector，堆几乎全用一维数组。' },
-        { title: '二分查找与排序算法载体', tag: '算法竞赛', why: '二分查找要求 O(1) 跳跃到中点 mid，链表无法做到 O(1) 随机访问。', example: 'std::sort 与 sorted() 均要求随机访问或连续序列。' }
+        { title: '构建其它高级结构的基础底座', tag: '底层基石', why: '连续数组适合按下标维护环形缓冲区和二叉堆，也适合实现顺序栈。', example: 'C++ std::stack 默认用 std::deque；也可显式选择 std::vector。二叉堆常用数组。' },
+        { title: '二分查找与排序算法载体', tag: '算法竞赛', why: '二分查找要求 O(1) 跳跃到中点 mid，链表无法做到 O(1) 随机访问。', example: 'C++ std::sort 需要随机访问迭代器，例如 vector 或 deque。Python sorted() 接收可迭代对象，返回新的列表。' }
       ],
       keyTakeaway: '连续内存换来 O(1) 下标秒查和超高缓存性能，代价是中间增删要“集体挪窝”。',
       pitfalls: [
@@ -608,14 +608,14 @@ if __name__ == "__main__":
       kind: 'ds',
       codePolicy: 'stdlib',
       bundleId: 'basic-ds-linear',
-      memoryModel: '栈是一种逻辑受限容器（适配器），底层通常使用动态数组（顺序栈）或链表（链栈）存储。顺序栈只需维护一个栈顶索引 top（初始为 -1 或指向下一空位）：入栈时写入栈顶并递增 top；出栈时递减 top。因为只操作最末端，push/pop/peek 全部严格 O(1)。',
+      memoryModel: '栈是一种逻辑受限容器（适配器），底层通常使用动态数组（顺序栈）或链表（链栈）存储。顺序栈只需维护一个栈顶索引 top（初始为 -1 或指向下一空位）：入栈时写入栈顶并递增 top；出栈时递减 top。固定数组未满时入栈 O(1)；动态数组尾部入栈均摊 O(1)，扩容时要搬移已有元素。出栈和查看栈顶只操作末端。',
       complexity: {
         access: { text: '仅栈顶 O(1)', level: 'ok' },
         search: { text: 'O(n)', level: 'warn' },
         insert: { text: 'O(1)', level: 'good' },
         delete: { text: 'O(1)', level: 'good' },
         space: { text: 'O(n)', level: 'ok' },
-        note: '不提供按中间下标访问的接口（如果允许任意访问就退化成普通数组了）。'
+        note: '不提供按中间下标访问的接口（实现所用的容器可能支持下标访问，但栈的操作接口不暴露它）。'
       },
       cpp: {
         header: '#include <stack>',
@@ -1416,6 +1416,115 @@ if __name__ == "__main__":
       ]
     }
   ].forEach(function (topic) {
+    if (topic.id === 'stack') {
+      topic.submodeDetails = {
+        linked: {
+          summary: '把链表头当作栈顶，从链表头入栈和出栈。逻辑上仍然是 LIFO。',
+          memoryModel: 'top 指向最后入栈的节点。入栈时新节点的 next 指向原 top；出栈时先取值，再让 top 指向下一个节点。',
+          cpp: Object.assign({}, topic.cpp, { customCode: `#include <cassert>
+#include <stdexcept>
+
+class LinkedStack {
+    struct Node {
+        int value;
+        Node* next;
+    };
+    Node* top_ = nullptr;
+
+public:
+    LinkedStack() = default;
+    LinkedStack(const LinkedStack&) = delete;
+    LinkedStack& operator=(const LinkedStack&) = delete;
+
+    ~LinkedStack() {
+        while (top_) pop();
+    }
+
+    void push(int value) {
+        top_ = new Node{value, top_};
+    }
+
+    int peek() const {
+        if (!top_) throw std::out_of_range("stack is empty");
+        return top_->value;
+    }
+
+    int pop() {
+        const int value = peek();
+        Node* oldTop = top_;
+        top_ = top_->next;
+        delete oldTop;
+        return value;
+    }
+
+    bool empty() const { return top_ == nullptr; }
+};
+
+int main() {
+    LinkedStack stack;
+    stack.push(10);
+    stack.push(20);
+    assert(stack.peek() == 20);
+    const int first = stack.pop();
+    const int second = stack.pop();
+    assert(first == 20 && second == 10 && stack.empty());
+
+    bool rejected = false;
+    try {
+        stack.pop();
+    } catch (const std::out_of_range&) {
+        rejected = true;
+    }
+    assert(rejected);
+    stack.push(30);
+    assert(stack.peek() == 30);
+}` }),
+          python: Object.assign({}, topic.python, { customCode: `class Node:
+    def __init__(self, value, next_node):
+        self.value = value
+        self.next = next_node
+
+
+class LinkedStack:
+    def __init__(self):
+        self._top = None
+
+    def push(self, value):
+        self._top = Node(value, self._top)
+
+    def peek(self):
+        if self._top is None:
+            raise IndexError("stack is empty")
+        return self._top.value
+
+    def pop(self):
+        value = self.peek()
+        self._top = self._top.next
+        return value
+
+    def is_empty(self):
+        return self._top is None
+
+
+if __name__ == "__main__":
+    stack = LinkedStack()
+    stack.push(10)
+    stack.push(20)
+    assert stack.peek() == 20
+    assert (stack.pop(), stack.pop()) == (20, 10)
+    assert stack.is_empty()
+
+    try:
+        stack.pop()
+    except IndexError:
+        pass
+    else:
+        raise AssertionError("空栈应拒绝出栈")
+    stack.push(30)
+    assert stack.peek() == 30` })
+        }
+      };
+    }
     if (topic.id === 'queue') {
       var linked = topic.submodeDetails.linked;
       linked.cpp = Object.assign({}, topic.cpp, {
@@ -2254,7 +2363,92 @@ if __name__ == "__main__":
   });
 
   // ==================== 4. 栈 ====================
+  function mountLinkedStack(host, helpers) {
+    var top = null;
+    var log = '';
+    host.innerHTML = '<div class="viz-toolbar"><div class="viz-toolbar-group">' +
+      '<label for="linkedStackValue">入栈值</label><input id="linkedStackValue" class="input-sm" type="text" value="77" maxlength="12" />' +
+      '<button id="linkedStackPush" class="btn btn-primary btn-sm" type="button">入栈 push</button>' +
+      '<button id="linkedStackPop" class="btn btn-danger btn-sm" type="button">出栈 pop</button>' +
+      '<button id="linkedStackPeek" class="btn btn-sm" type="button">查看栈顶 peek</button>' +
+      '<button id="linkedStackReset" class="btn btn-sm" type="button">重置</button></div></div>' +
+      '<div id="linkedStackStage" class="viz-stage"></div><p id="linkedStackLog" class="viz-step-log" role="status"></p>';
+    var input = host.querySelector('#linkedStackValue');
+    var stage = host.querySelector('#linkedStackStage');
+    var output = host.querySelector('#linkedStackLog');
+
+    function valuesFromTop() {
+      var values = [];
+      for (var node = top; node; node = node.next) values.push(node.value);
+      return values;
+    }
+
+    function restoreValues(values) {
+      top = null;
+      for (var i = values.length - 1; i >= 0; i--) top = { value: values[i], next: top };
+    }
+
+    function render() {
+      var values = valuesFromTop();
+      stage.innerHTML = '<div class="viz-subpanel-title">出栈顺序（栈顶 → 栈底）</div><p>' +
+        (values.length ? CSLab.escapeHtml(values.join(' → ')) : '空栈') +
+        '</p><div class="viz-subpanel-title">底层链接（节点不要求连续存放）</div>' +
+        (values.length ? '<div class="mem-grid">' + values.map(function (value, i) {
+          return '<div class="mem-cell"><div class="mem-idx">' + (i === 0 ? 'top' : '节点') + '</div>' +
+            '<div class="mem-val">' + CSLab.escapeHtml(value) + '</div>' +
+            '<div class="mem-addr">' + (i === values.length - 1 ? 'next → null' : 'next →') + '</div></div>';
+        }).join('') + '</div>' : '<p><code>top = null</code></p>');
+      output.textContent = log;
+    }
+
+    var runner = helpers.createRunner({
+      capture: function () { return { values: valuesFromTop(), log: log }; },
+      restore: function (snapshot) { restoreValues(snapshot.values); log = snapshot.log; render(); }
+    });
+
+    function reset() {
+      runner.start();
+      restoreValues([42, 25, 10]);
+      input.value = '77';
+      log = '两种存储从相同的逻辑状态开始：栈顶是 42。';
+      render();
+    }
+
+    host.querySelector('#linkedStackPush').addEventListener('click', function () {
+      var value = input.value.trim();
+      if (!value || valuesFromTop().length >= 8) {
+        log = value ? '演示最多显示 8 个节点。' : '先输入一个值。';
+        render();
+        return;
+      }
+      runner.recordInstant(function () {
+        top = { value: value, next: top };
+        log = '让新节点 ' + value + ' 指向旧栈顶，再让 top 指向新节点。';
+        render();
+      });
+    });
+
+    host.querySelector('#linkedStackPop').addEventListener('click', function () {
+      if (!top) { log = '空栈，无法出栈。'; render(); return; }
+      runner.recordInstant(function () {
+        var value = top.value;
+        top = top.next;
+        log = '弹出 ' + value + '，top 移到' + (top ? '下一个节点。' : ' null，栈已清空。');
+        render();
+      });
+    });
+
+    host.querySelector('#linkedStackPeek').addEventListener('click', function () {
+      log = top ? '栈顶是 ' + top.value + '，查看不会删除节点。' : '空栈，没有栈顶。';
+      render();
+    });
+    host.querySelector('#linkedStackReset').addEventListener('click', reset);
+    reset();
+    return { destroy: function () { runner.destroy(); } };
+  }
+
   CSLab.registerVisualizer('stack', function (host, helpers) {
+    if (helpers.initialSubmode === 'linked') return mountLinkedStack(host, helpers);
     var stack = [10, 25, 42];
     var highlightTop = false;
     var matchPresetInfo = '';
@@ -2293,7 +2487,7 @@ if __name__ == "__main__":
         '<div class="viz-metrics">' +
           '<span class="metric-chip">size: <strong>' + stack.length + '</strong></span>' +
           '<span class="metric-chip">top 下标: <strong>' + topIdx + '</strong></span>' +
-          '<span class="metric-chip">栈顶元素: <strong>' + (stack.length ? stack[topIdx] : '空') + '</strong></span>' +
+          '<span class="metric-chip">栈顶元素: <strong>' + (stack.length ? CSLab.escapeHtml(stack[topIdx]) : '空') + '</strong></span>' +
         '</div>'
       );
 
@@ -2369,7 +2563,7 @@ if __name__ == "__main__":
         matchPresetInfo = '';
         stack.push(v);
         highlightTop = true;
-        setLog('push(' + v + ')：top 指针加 1，在数组尾部写入 ' + v + '。', '入栈 O(1)', 'success');
+        setLog('push(' + v + ')：top 指针加 1，在数组尾部写入 ' + v + '。', '入栈均摊 O(1)', 'success');
         render();
       });
     });

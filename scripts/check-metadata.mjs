@@ -154,7 +154,7 @@ function checkRegistry(data, topicIds, strict, errors) {
   }
 }
 
-function checkTopic(topic, strict, errors) {
+function checkTopic(topic, strict, errors, guide) {
   const label = topic.id ?? '未命名专题';
   if (!textFields(topic, ['id', 'name', 'keyTakeaway'])) errors.push(`${label} 缺少 id、name 或 keyTakeaway`);
   const algo = topic.kind === 'algo';
@@ -168,13 +168,13 @@ function checkTopic(topic, strict, errors) {
       if (!textFields(scenario, ['title', 'tag', 'why', 'example'])) errors.push(`${label} 的场景 ${i + 1} 缺少必填字段`);
     }
   }
-  if (topic.lesson !== undefined) {
-    const lesson = topic.lesson;
+  const lesson = topic.lesson ?? guide;
+  if (strict || lesson !== undefined) {
     if (!nonBlank(lesson?.concept) ||
         !Array.isArray(lesson.implementations) || lesson.implementations.length < 2 ||
         !lesson.implementations.every((row) => textFields(row, ['name', 'cost', 'tradeoff'])) ||
         !textFields(lesson.exercise, ['title', 'prompt']) || !textList(lesson.exercise.steps, 2) ||
-        !Array.isArray(lesson.checks) || !lesson.checks.length ||
+        !Array.isArray(lesson.checks) || lesson.checks.length < 2 ||
         !lesson.checks.every((row) => textFields(row, ['question', 'answer']))) {
       errors.push(`${label} 的专题讲解缺少概念、实现对照、例题或自测`);
     }
@@ -207,6 +207,12 @@ function checkTopic(topic, strict, errors) {
     errors.push(`${label} 的子模式详情指向未定义的子模式或格式无效`);
   }
   for (const [variant, detail] of codeVariantsFor(topic)) checkCode(topic, variant, detail, errors);
+  if (topic.id === 'queue' || topic.id === 'stack') {
+    for (const language of languages) {
+      const code = codeVariantsFor(topic).map(([, detail]) => detail[language]?.customCode);
+      if (code.length !== new Set(code).size) errors.push(`${label} 的 ${language} 子模式重复使用同一手写实现`);
+    }
+  }
 }
 
 function checkCode(topic, label, detail, errors) {
@@ -270,10 +276,14 @@ export function check(data, { strict, topic } = {}) {
   else requireSet(topicIds, legacyIds, '存量专题', errors);
 
   const details = data.topics.filter((entry) => entry && (strict || !topic || entry.id === topic));
-  for (const detail of details) checkTopic(detail, strict, errors);
+  for (const id of Object.keys(data.guidedLessons ?? {})) {
+    if (!topicIds.has(id)) errors.push(`讲解 ${id} 没有对应专题`);
+  }
+  for (const detail of details) checkTopic(detail, strict, errors, data.guidedLessons?.[detail.id]);
   checkMatrices(data, strict, errors);
+  const guides = details.filter((entry) => entry.lesson || data.guidedLessons?.[entry.id]).length;
   const target = topic && !details.length ? `，${topic} 的详情尚未落地` : '';
-  return { summary: `检查 ${data.topicIndex.length} 项索引、${details.length} 项专题详情、${data.comparisonMatrices.length} 组矩阵${target}。`, errors };
+  return { summary: `检查 ${data.topicIndex.length} 项索引、${details.length} 项专题详情、${guides} 节专题讲解、${data.comparisonMatrices.length} 组矩阵${target}。`, errors };
 }
 
 if (isMain(import.meta.url)) void runCli(undefined, 'meta');

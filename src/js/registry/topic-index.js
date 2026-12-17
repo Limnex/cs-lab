@@ -26,6 +26,7 @@
       id: "stack", code: "T04", domainId: "basic-ds", category: "线性结构", kind: "ds", difficulty: "L1",
       name: "栈", enName: "Stack", aliases: ["LIFO","后进先出"], badge: "已有",
       summary: "LIFO 后进先出、入栈/出栈/查看栈顶、顺序栈与链式栈对照",
+      submodes: [{"key":"array","label":"顺序栈"},{"key":"linked","label":"链式栈"}],
       codePolicy: "stdlib", bundleId: "basic-ds-linear", statusTag: "existing", milestone: "M0.3"
     },
     {

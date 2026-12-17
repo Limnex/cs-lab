@@ -149,8 +149,9 @@ export function loadSandbox(root = projectRoot) {
   }
 
   const bundles = registeredBundles.length ? registeredBundles : valuesOf(CSLab.bundles);
+  const loadedGuides = new Set();
   for (const bundle of bundles) {
-    const { bundleId, scriptPath } = bundle ?? {};
+    const { bundleId, scriptPath, guidePath } = bundle ?? {};
     const relative = typeof scriptPath === 'string' ? scriptPath.replaceAll('\\', '/') : '';
     if (!relative || /^(?:\/|[a-z]+:)/i.test(relative) || relative.split('/').includes('..')) {
       bundleErrors.push(`${bundleId ?? '未命名 Bundle'} 的 scriptPath 必须指向仓库内的相对路径`);
@@ -160,6 +161,10 @@ export function loadSandbox(root = projectRoot) {
       currentRegistrations = [];
       try {
         load(relative);
+        if (guidePath !== undefined && !loadedGuides.has(guidePath)) {
+          load(guidePath);
+          loadedGuides.add(guidePath);
+        }
         bundleRegistrations.set(bundleId, currentRegistrations);
         loadedBundles.push(bundleId);
       } catch (error) {
@@ -221,7 +226,7 @@ export function loadSandbox(root = projectRoot) {
   }
 
   return {
-    topics,
+    topics, guidedLessons: CSLab.guidedLessons ?? {},
     topicIndex: indexEntries.length ? indexEntries : valuesOf(CSLab.topicIndex),
     domains: valuesOf(CSLab.domains ?? CSLab.getDomains?.()),
     roadmap: CSLab.roadmap ?? null,

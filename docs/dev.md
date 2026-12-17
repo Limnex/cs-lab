@@ -247,3 +247,12 @@ pwsh -NoProfile -Command "node scripts/verify-all.mjs --only=meta,dag"
    - 优先检查 `validator.js` 是否漏掉了该输入的规模上限拦截，或检查循环终止条件（如 SPFA 负权环检测上限未设 `cnt[v] >= n` 导致无限入队）。
 4. **本地学习进度或偏好调试清理**：
    - 调试前置提醒逻辑或版本迁移时，可在浏览器开发者工具控制台执行 `localStorage.removeItem('cslab_progress_v1')` 重置进度，或通过页面“重置学习进度”按钮清空。
+
+
+### 专题讲解数据
+
+学习内容放在 `src/js/lessons/`，由 `bundles-manifest.js` 的 `guidePath` 按需加载。同一个讲解文件可以覆盖多个专题包，只请求一次；队列样板的讲解也可以随专题 Bundle 注册。
+
+每课包含概念、至少两种方案的代价与适用条件、带具体输入和逐步结果的例题、至少两道自测。数据结构课要能区分逻辑关系、允许的操作和底层存储；算法课要说明适用条件、不变量或递推依据。对照表中可介绍页面没有实现动画的方案，避免把它写成已有按钮。
+
+新增或调整可切换的实现后，逐个模式打开「底层手写实现」，检查两种语言的代码和演示对应，再运行 `node scripts/verify-all.mjs --strict`。
