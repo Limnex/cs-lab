@@ -26,13 +26,14 @@
       id: "stack", code: "T04", domainId: "basic-ds", category: "线性结构", kind: "ds", difficulty: "L1",
       name: "栈", enName: "Stack", aliases: ["LIFO","后进先出"], badge: "已有",
       summary: "LIFO 后进先出、入栈/出栈/查看栈顶、顺序栈与链式栈对照",
+      submodes: [{"key":"array","label":"顺序栈"},{"key":"linked","label":"链式栈"}],
       codePolicy: "stdlib", bundleId: "basic-ds-linear", statusTag: "existing", milestone: "M0.3"
     },
     {
       id: "queue", code: "T05", domainId: "basic-ds", category: "线性结构", kind: "ds", difficulty: "L1",
-      name: "队列（普通队列 / 循环队列）", enName: "Queue", aliases: ["FIFO","circular-queue","循环队列","普通队列"], badge: "已有 · 存量保留",
-      summary: "普通队列 FIFO 假溢出演示；循环队列取模复用空间",
-      submodes: [{"key":"linear","label":"普通队列"},{"key":"circular","label":"循环队列"}],
+      name: "队列（顺序 / 循环 / 链式）", enName: "Queue", aliases: ["FIFO","circular-queue","linked-queue","循环队列","普通队列","链式队列"], badge: "已有 · 存量保留",
+      summary: "同一套 FIFO 操作可用不同存储实现。比较顺序数组、循环数组和链表的取舍。",
+      submodes: [{"key":"linear","label":"顺序队列"},{"key":"circular","label":"循环队列"},{"key":"linked","label":"链式队列"}],
       codePolicy: "stdlib", bundleId: "basic-ds-linear", statusTag: "preserved", milestone: "M0.3"
     },
     {

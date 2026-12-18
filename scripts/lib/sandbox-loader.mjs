@@ -149,8 +149,23 @@ export function loadSandbox(root = projectRoot) {
   }
 
   const bundles = registeredBundles.length ? registeredBundles : valuesOf(CSLab.bundles);
+  const guidesByPath = new Map();
+  function loadGuide(guidePath) {
+    if (guidePath === undefined || guidesByPath.has(guidePath)) return;
+    // 模拟直接打开专题时的空注册表，避免其他文件提前注册的讲解掩盖路径错配。
+    const allGuides = CSLab.guidedLessons ?? Object.create(null);
+    CSLab.guidedLessons = Object.create(null);
+    try {
+      load(guidePath);
+      guidesByPath.set(guidePath, CSLab.guidedLessons);
+      Object.assign(allGuides, CSLab.guidedLessons);
+    } finally {
+      CSLab.guidedLessons = allGuides;
+    }
+  }
+
   for (const bundle of bundles) {
-    const { bundleId, scriptPath } = bundle ?? {};
+    const { bundleId, scriptPath, guidePath } = bundle ?? {};
     const relative = typeof scriptPath === 'string' ? scriptPath.replaceAll('\\', '/') : '';
     if (!relative || /^(?:\/|[a-z]+:)/i.test(relative) || relative.split('/').includes('..')) {
       bundleErrors.push(`${bundleId ?? '未命名 Bundle'} 的 scriptPath 必须指向仓库内的相对路径`);
@@ -160,6 +175,7 @@ export function loadSandbox(root = projectRoot) {
       currentRegistrations = [];
       try {
         load(relative);
+        loadGuide(guidePath);
         bundleRegistrations.set(bundleId, currentRegistrations);
         loadedBundles.push(bundleId);
       } catch (error) {
@@ -221,7 +237,7 @@ export function loadSandbox(root = projectRoot) {
   }
 
   return {
-    topics,
+    topics, guidedLessons: CSLab.guidedLessons ?? {}, guidesByPath,
     topicIndex: indexEntries.length ? indexEntries : valuesOf(CSLab.topicIndex),
     domains: valuesOf(CSLab.domains ?? CSLab.getDomains?.()),
     roadmap: CSLab.roadmap ?? null,
