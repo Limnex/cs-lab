@@ -1214,14 +1214,14 @@ if __name__ == "__main__":
       kind: 'ds',
       codePolicy: 'stdlib',
       bundleId: 'basic-ds-linear',
-      memoryModel: '工程实现主要有两种：1) 循环数组法：向头部插入时 front = (front - 1 + cap) % cap，向尾部插入时 rear = (rear + 1) % cap；2) 分段连续缓冲区（Chunked Array，C++ std::deque 与 Python collections.deque 均采用）：由一个中控索引数组管理多块固定大小的连续小数组（如每块 64 个元素），既避免大数组扩容整体拷贝，又做到双端 O(1) 增删。',
+      memoryModel: '本实验用固定容量的循环数组，下标回绕后可以复用空槽。实际库也可以把元素分块存储：以 libstdc++ 的 std::deque 为例，用块指针表直接定位目标块，再按块内下标取值；CPython 的 collections.deque 则把固定大小的块双向链接，从较近的一端沿链接走到目标块。两者在两端操作时都不需要搬移已有元素。',
       complexity: {
         access: { text: 'C++ O(1) / Py O(n)', level: 'ok' },
         search: { text: 'O(n)', level: 'warn' },
         insert: { text: '两端 O(1)', level: 'good' },
         delete: { text: '两端 O(1)', level: 'good' },
         space: { text: 'O(n)', level: 'ok' },
-        note: 'Python deque 中间下标访问 d[i] 为 O(n)（需跳块），但两端 d[0] 和 d[-1] 均为 O(1)。'
+        note: 'C++ std::deque 支持 O(1) 随机访问。Python deque 两端 d[0] 和 d[-1] 为 O(1)；越接近队列中间，需要沿链接经过的块可能越多，最坏为 O(n)。'
       },
       cpp: {
         header: '#include <deque>',
@@ -1230,7 +1230,7 @@ if __name__ == "__main__":
           ['dq.push_front(x) / push_back(x)', '队头入队 / 队尾入队', 'O(1)'],
           ['dq.pop_front() / pop_back()', '队头出队 / 队尾出队', 'O(1)'],
           ['dq.front() / dq.back()', '读取队头 / 队尾元素', 'O(1)'],
-          ['dq[i]', '支持随机下标访问（一次指针数组查表）', 'O(1)']
+          ['dq[i]', '按下标随机访问（下标必须有效）', 'O(1)']
         ],
         builtinCode:
 `#include <cassert>
@@ -1346,7 +1346,7 @@ print(f"弹出左端={left}, 右端={right}, 剩余={list(dq)}")
 assert (left, right) == (10, 40)
 assert list(dq) == [20, 30]`,
         tips: [
-          '在 Python 中，collections.deque 是写栈、队列、BFS 和单调队列的万能标准库，速度极快（底层是 C 语言实现的双向块链表）。',
+          'collections.deque 适合 BFS 和单调队列：这些场景主要使用两端操作，不依赖频繁访问中间元素。',
           '切勿在 deque 上频繁做切片或中间索引查找（如 dq[5000]），如果需要频繁中间随机访问请改用 list。'
         ],
         customCode:
