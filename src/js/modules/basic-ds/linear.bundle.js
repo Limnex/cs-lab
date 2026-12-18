@@ -1511,8 +1511,10 @@ if __name__ == "__main__":
     stack.push(10)
     stack.push(20)
     assert stack.peek() == 20
-    assert (stack.pop(), stack.pop()) == (20, 10)
-    assert stack.is_empty()
+    # 优化模式会移除 assert，改变栈状态的操作必须单独执行。
+    first = stack.pop()
+    second = stack.pop()
+    assert (first, second) == (20, 10) and stack.is_empty()
 
     try:
         stack.pop()
@@ -1544,6 +1546,11 @@ class LinkedQueue {
     QNode* rear_ = nullptr;
 
 public:
+    LinkedQueue() = default;
+    // 每条队列独占自己的节点，浅拷贝会导致重复释放。
+    LinkedQueue(const LinkedQueue&) = delete;
+    LinkedQueue& operator=(const LinkedQueue&) = delete;
+
     ~LinkedQueue() {
         while (front_) {
             QNode* tmp = front_;
@@ -1621,9 +1628,10 @@ if __name__ == "__main__":
     queue = LinkedQueue()
     for task in ("A", "B", "C"):
         queue.enqueue(task)
-    assert queue.dequeue() == "A"
+    first = queue.dequeue()
     queue.enqueue("D")
-    assert [queue.dequeue() for _ in range(3)] == ["B", "C", "D"]
+    remaining = [queue.dequeue() for _ in range(3)]
+    assert first == "A" and remaining == ["B", "C", "D"]
     assert queue.front is None and queue.rear is None
     try:
         queue.dequeue()
@@ -1632,8 +1640,9 @@ if __name__ == "__main__":
     else:
         raise AssertionError("空队列应拒绝出队")
     queue.enqueue("E")
-    assert queue.front is queue.rear
-    assert queue.dequeue() == "E"`
+    single_node = queue.front is queue.rear
+    after_refill = queue.dequeue()
+    assert single_node and after_refill == "E"`
       });
     }
     CSLab.registerTopic(topic);

@@ -136,10 +136,19 @@ function checkRegistry(data, topicIds, strict, errors) {
     const index = indexById.get(topic.id === 'circular-queue' && !strict ? 'queue' : topic.id);
     const legacy = !strict && data.legacyTopicIds?.has(topic.id) && legacyIds.includes(topic.id)
       && topic.domainId === 'data-structures' && !loaded.has(index?.bundleId);
-    if (!index) errors.push(`详情 ${topic.id} 缺少专题索引`);
-    else if (!legacy) {
-      const mismatches = ['code', 'domainId', 'bundleId', 'kind', 'codePolicy'].filter((field) => topic[field] !== index[field]);
-      if (mismatches.length) errors.push(`详情 ${topic.id} 的 ${mismatches.join('、')} 与索引不一致`);
+    if (!index) {
+      errors.push(`详情 ${topic.id} 缺少专题索引`);
+      continue;
+    }
+    if (legacy) continue;
+    const mismatches = ['code', 'domainId', 'bundleId', 'kind', 'codePolicy'].filter((field) => topic[field] !== index[field]);
+    if (mismatches.length) errors.push(`详情 ${topic.id} 的 ${mismatches.join('、')} 与索引不一致`);
+    if (!['stack', 'queue'].includes(topic.id) || !Array.isArray(index.submodes)) continue;
+    // 首个模式使用专题自身的代码，其余模式必须提供独立详情。
+    for (const mode of index.submodes.slice(1)) {
+      if (mode?.key && !topic.submodeDetails?.[mode.key]) {
+        errors.push(`${topic.id}/${mode.key} 缺少索引声明的子模式实现`);
+      }
     }
   }
 
@@ -154,7 +163,7 @@ function checkRegistry(data, topicIds, strict, errors) {
   }
 }
 
-function checkTopic(topic, strict, errors, guide) {
+function checkTopic(topic, strict, errors, lesson) {
   const label = topic.id ?? '未命名专题';
   if (!textFields(topic, ['id', 'name', 'keyTakeaway'])) errors.push(`${label} 缺少 id、name 或 keyTakeaway`);
   const algo = topic.kind === 'algo';
@@ -168,8 +177,7 @@ function checkTopic(topic, strict, errors, guide) {
       if (!textFields(scenario, ['title', 'tag', 'why', 'example'])) errors.push(`${label} 的场景 ${i + 1} 缺少必填字段`);
     }
   }
-  const lesson = topic.lesson ?? guide;
-  if (strict || lesson !== undefined) {
+  if (lesson !== undefined) {
     if (!nonBlank(lesson?.concept) ||
         !Array.isArray(lesson.implementations) || lesson.implementations.length < 2 ||
         !lesson.implementations.every((row) => textFields(row, ['name', 'cost', 'tradeoff'])) ||
@@ -206,10 +214,11 @@ function checkTopic(topic, strict, errors, guide) {
       || Array.isArray(topic.submodeDetails) || Object.keys(topic.submodeDetails).some((mode) => !modeKeys.has(mode)))) {
     errors.push(`${label} 的子模式详情指向未定义的子模式或格式无效`);
   }
-  for (const [variant, detail] of codeVariantsFor(topic)) checkCode(topic, variant, detail, errors);
+  const variants = codeVariantsFor(topic);
+  for (const [variant, detail] of variants) checkCode(topic, variant, detail, errors);
   if (topic.id === 'queue' || topic.id === 'stack') {
     for (const language of languages) {
-      const code = codeVariantsFor(topic).map(([, detail]) => detail[language]?.customCode);
+      const code = variants.map(([, detail]) => detail?.[language]?.customCode).filter(nonBlank);
       if (code.length !== new Set(code).size) errors.push(`${label} 的 ${language} 子模式重复使用同一手写实现`);
     }
   }
@@ -279,9 +288,17 @@ export function check(data, { strict, topic } = {}) {
   for (const id of Object.keys(data.guidedLessons ?? {})) {
     if (!topicIds.has(id)) errors.push(`讲解 ${id} 没有对应专题`);
   }
-  for (const detail of details) checkTopic(detail, strict, errors, data.guidedLessons?.[detail.id]);
+  const guidePaths = new Map((data.bundles ?? []).filter(Boolean).map(bundle => [bundle.bundleId, bundle.guidePath]));
+  let guides = 0;
+  for (const detail of details) {
+    const path = guidePaths.get(detail.bundleId);
+    const lesson = detail.lesson ?? data.guidesByPath?.get(path)?.[detail.id];
+    if (lesson !== undefined) guides += 1;
+    else if (path) errors.push(`${detail.id} 在讲解文件 ${path} 中没有对应条目`);
+    else if (strict) errors.push(`${detail.id} 缺少内嵌讲解或 guidePath`);
+    checkTopic(detail, strict, errors, lesson);
+  }
   checkMatrices(data, strict, errors);
-  const guides = details.filter((entry) => entry.lesson || data.guidedLessons?.[entry.id]).length;
   const target = topic && !details.length ? `，${topic} 的详情尚未落地` : '';
   return { summary: `检查 ${data.topicIndex.length} 项索引、${details.length} 项专题详情、${guides} 节专题讲解、${data.comparisonMatrices.length} 组矩阵${target}。`, errors };
 }
